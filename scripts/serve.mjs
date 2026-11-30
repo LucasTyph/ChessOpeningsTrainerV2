@@ -7,7 +7,7 @@ const port = Number(process.argv[2]) || 8080;
 const root = process.cwd();
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png', '.json': 'application/json', '.css': 'text/css',
+  '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.json': 'application/json', '.css': 'text/css',
 };
 
 createServer(async (req, res) => {

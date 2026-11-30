@@ -7,14 +7,39 @@ import { dayTotals, streaks, calendar, weeklyAccuracy, forecast, progressByColor
 import { allGames, analyzeGames, loadGames } from './games.js';
 import { openInRepertoire } from './repertoire.js';
 import { h, formatLine } from './ui.js';
+import { resolvedTheme } from './theme.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-// Validated for the dark card surface (dataviz validator, see docs): sequential blue
-// ramp for amounts and progress, categorical blue/orange for the two accuracy series.
-const RAMP = ['#184f95', '#256abf', '#3987e5', '#6da7ec', '#b7d3f6'];
-const PROGRESS = { new: '#184f95', learn: '#2a78d6', young: '#6da7ec', mature: '#b7d3f6' };
-const SERIES = { review: { color: '#3987e5', name: 'Reviews' }, learn: { color: '#d95926', name: 'Learning' } };
-const INK_ON = { '#184f95': '#ffffff', '#2a78d6': '#ffffff', '#6da7ec': '#0b0b0b', '#b7d3f6': '#0b0b0b' };
+// Chart colours per theme, checked with the dataviz palette validator against
+// each theme's page colour: a sepia ramp for amounts and progress (more = more
+// ink), and categorical blue/orange for the two accuracy series.
+const PALETTES = {
+  light: {
+    ramp: ['#c9a56d', '#a8834a', '#86652f', '#62481d', '#3e2c10'],
+    progress: { new: '#c9a56d', learn: '#a8834a', young: '#6f5226', mature: '#3e2c10' },
+    review: '#2a78d6',
+    learn: '#eb6834',
+    inkOn: { '#c9a56d': '#1d1b18', '#a8834a': '#1d1b18', '#6f5226': '#f4f1ea', '#3e2c10': '#f4f1ea' },
+  },
+  dark: {
+    ramp: ['#6b5230', '#8c6d3f', '#b08d55', '#d1b07a', '#ecd5a8'],
+    progress: { new: '#6b5230', learn: '#9a7a47', young: '#c9a76f', mature: '#ecd5a8' },
+    review: '#3987e5',
+    learn: '#d95926',
+    inkOn: { '#6b5230': '#f3ead8', '#9a7a47': '#1a1815', '#c9a76f': '#1a1815', '#ecd5a8': '#1a1815' },
+  },
+};
+let RAMP;
+let PROGRESS;
+let SERIES;
+let INK_ON;
+function usePalette(theme) {
+  const p = PALETTES[theme] || PALETTES.light;
+  RAMP = p.ramp;
+  PROGRESS = p.progress;
+  SERIES = { review: { color: p.review, name: 'Reviews' }, learn: { color: p.learn, name: 'Learning' } };
+  INK_ON = p.inkOn;
+}
 
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 const fmtDate = (day, opts = { day: 'numeric', month: 'short' }) => dayToDate(day).toLocaleDateString(undefined, opts);
@@ -262,6 +287,7 @@ const LABELS = { new: 'New', learn: 'Learning', young: 'Young', mature: 'Mature'
 // ---------- screen ----------
 
 export function mountStats(root, { go }) {
+  usePalette(resolvedTheme());
   const page = h('div.settings.stats-page');
   root.append(page);
   const t = today();

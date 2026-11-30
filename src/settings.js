@@ -5,6 +5,7 @@ import { sfx, pieceSound, PIECE_SETS } from './sound.js';
 import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut, canUseLink } from './sync.js';
 import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
 import { installState, promptInstall, onInstallChange, isIOS } from './install.js';
+import { themePref, setThemePref, onThemeChange } from './theme.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
 
 export function mountSettings(root, { go }) {
@@ -266,6 +267,21 @@ export function mountSettings(root, { go }) {
   const stamp = new Date().toISOString().slice(0, 10);
   const moves = countMoves(state.trees.white) + countMoves(state.trees.black);
 
+  // ---------- appearance ----------
+
+  const appearanceCard = h('div.card');
+  function drawAppearance() {
+    const pref = themePref();
+    appearanceCard.replaceChildren(
+      h('div.card-title', 'Appearance'),
+      row('Theme', 'Paper by day, ink by night. Auto follows this device’s setting; the sun and moon button at the top switches too.',
+        h('div.seg', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, label]) =>
+          h(`button.seg-btn${pref === v ? '.on' : ''}`, { 'aria-pressed': pref === v ? 'true' : 'false', onclick: () => setThemePref(v) }, label)))),
+    );
+  }
+  drawAppearance();
+  const offTheme = onThemeChange(drawAppearance);
+
   // ---------- install as an app ----------
 
   const appCard = h('div.card');
@@ -296,7 +312,7 @@ export function mountSettings(root, { go }) {
 
   root.append(h('div.settings',
     h('h2', 'Settings'),
-    appCard,
+    appearanceCard,
     h('div.card',
       h('div.card-title', 'Training'),
       row('New moves per day', 'How many unseen moves are introduced each day.', number('newPerDay', 0, 200)),
@@ -323,7 +339,8 @@ export function mountSettings(root, { go }) {
       row('Erase everything', 'Delete repertoires and progress.',
         h('button.btn.small.danger-ghost', { onclick: eraseAll }, 'Erase')),
     ),
+    appCard,
   ));
 
-  return () => { offSync(); offLichess(); offInstall(); };
+  return () => { offSync(); offLichess(); offInstall(); offTheme(); };
 }

@@ -8,11 +8,11 @@ foreach ($size in 192, 512) {
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = 'AntiAlias'
   $g.TextRenderingHint = 'AntiAliasGridFit'
-  $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#1b1e24'))
+  $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#f4f1ea'))
   # Full-bleed square: Android crops it to its own shape, so the knight stays
   # inside the central safe zone.
   $font = New-Object System.Drawing.Font 'Segoe UI Symbol', ($size * 0.6), ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
-  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#8fb4d9'))
+  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#1d1b18'))
   $fmt = New-Object System.Drawing.StringFormat
   $fmt.Alignment = 'Center'
   $fmt.LineAlignment = 'Center'

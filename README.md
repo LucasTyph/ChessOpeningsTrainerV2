@@ -167,7 +167,7 @@ are added up.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| App | | Install button, or how to install |
+| Theme | Auto | Light (paper), dark (ink) or follow the device; the sun/moon button in the header switches too. Kept per device |
 | New moves per day | 10 | How many unseen moves are introduced each day |
 | Correct answers to learn a move | 2 | Times a new move must be played right before it is scheduled |
 | Auto-play speed | Normal | How fast the line is played out before your move |
@@ -180,6 +180,7 @@ are added up.
 | Lichess / Chess.com username | none | Whose games Your games checks |
 | Games to check | 100 | How many recent games per site |
 | Backup | | Export everything to a `.json` file, or restore one |
+| App | | Install button, or how to install |
 
 ## Your data
 
@@ -245,6 +246,8 @@ a paused project can be resumed from the Supabase dashboard.
   email (see the sync guide). It also cannot be installed as an app.
 - Chess.com sometimes refuses requests from web pages; the PGN file route
   always works.
+- The downloaded file falls back to the system's serif and monospace fonts
+  unless the `fonts/` folder sits next to it.
 - Sync merges by the time of each change, so devices with a badly wrong clock
   can let an older change win.
 - The first full Gaps check with Lichess data can take a minute or two for a
@@ -294,6 +297,8 @@ from the Lichess list.
 | `src/merge.js` | Change tracking and merging two copies of the data |
 | `src/sync.js`, `src/sync-config.js` | Sign-in and sync with Supabase |
 | `src/install.js` | Installing as an app |
+| `src/theme.js` | Light and dark theme |
+| `fonts/` | Newsreader and IBM Plex Mono (with their licences) |
 | `src/settings.js`, `src/ui.js`, `src/style.css` | Settings screen, UI helpers, styles |
 | `supabase/schema.sql` | Database table and access rule for sync |
 | `build.mjs` | Build script |
@@ -311,6 +316,9 @@ from the Lichess list.
 - Piece sounds (SFX and Piano sets) by [Enigmahack](https://github.com/Enigmahack),
   from [Lichess](https://github.com/lichess-org/lila), AGPL-3.0-or-later; see
   [src/sounds/COPYING.md](src/sounds/COPYING.md)
+- Fonts: [Newsreader](https://github.com/productiontype/Newsreader) by
+  Production Type and [IBM Plex Mono](https://github.com/IBM/plex) by IBM,
+  both under the SIL Open Font License 1.1 (`fonts/OFL-*.txt`)
 - Game data from the [Lichess opening explorer](https://lichess.org/analysis#explorer)
   and the Lichess and Chess.com public APIs
 

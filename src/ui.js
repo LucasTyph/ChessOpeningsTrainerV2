@@ -96,6 +96,34 @@ export function pickFiles(accept, multiple = false) {
   });
 }
 
+/**
+ * A score sheet: one row per move number, White and Black columns.
+ * `blank` adds the move still to be played as an empty underlined cell;
+ * `played` marks the last move as just played.
+ */
+export function scoresheet(sans, { blank = false, played = false } = {}) {
+  const cells = sans.map((san, i) => h(`span${played && i === sans.length - 1 ? '.played' : ''}`, san));
+  if (blank) cells.push(h('span.blank', { 'aria-label': 'your move' }));
+  const rows = [];
+  for (let i = 0; i < Math.max(cells.length, 1); i += 2) {
+    rows.push(h('tr', h('td', String(i / 2 + 1)), h('td', cells[i] || null), h('td', cells[i + 1] || null)));
+  }
+  const body = cells.length ? rows : [h('tr', h('td', { colspan: 3 }, h('span.start', 'Starting position')))];
+  const box = h('div.sheet', h('table',
+    h('thead', h('tr', h('th', { scope: 'col' }, 'NO.'), h('th', { scope: 'col' }, 'WHITE'), h('th', { scope: 'col' }, 'BLACK'))),
+    h('tbody', body)));
+  // Keep the latest moves in view when the line is long.
+  requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+  return box;
+}
+
+/** Progress as tally boxes, or a ruled bar when there are too many to count. */
+export function tally(done, total) {
+  if (total > 40) return h('div.progress', { 'aria-label': `${done} of ${total} done` }, h('div.progress-bar', { style: `width:${Math.round((done / Math.max(1, total)) * 100)}%` }));
+  return h('div.ticks', { 'aria-label': `${done} of ${total} done` },
+    Array.from({ length: total }, (_, i) => h(`span.tick${i < done ? '.done' : ''}`)));
+}
+
 /** "1. e4 e5 2. Nf3" from a list of SANs. */
 export function formatLine(sans) {
   const parts = [];

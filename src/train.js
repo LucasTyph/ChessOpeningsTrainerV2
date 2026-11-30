@@ -6,7 +6,7 @@ import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade
 import { lookup, nameForLine, splitName } from './openings.js';
 import { createBoard } from './board.js';
 import { sfx } from './sound.js';
-import { h, sleep, formatLine } from './ui.js';
+import { h, sleep, scoresheet, tally } from './ui.js';
 import { importPgn } from './pgn.js';
 import { SAMPLE_WHITE, SAMPLE_BLACK } from './sample.js';
 
@@ -114,7 +114,7 @@ export function mountTrain(root, { go }) {
     const w = countMoves(state.trees.white);
     const b = countMoves(state.trees.black);
     panel.append(h('div.spacer'),
-      h('button.btn.ghost.small.games-link', { onclick: () => go('games') }, 'Your games: how your preparation held up →'),
+      h('button.games-link', { onclick: () => go('games') }, 'Your games: how your preparation held up'),
       h('div.footnote',
       h('span', `${plural(t.total, 'move')} to know`),
       h('span.dot', '·'),
@@ -288,45 +288,47 @@ export function mountTrain(root, { go }) {
     session.queue.splice(Math.min(session.queue.length, gap), 0, card);
   }
 
+  const canHover = () => window.matchMedia?.('(hover: hover)').matches;
+
+  /** The counts left in this session, as "4 new · 2 learning · 6 review". */
+  function countsEl(counts) {
+    return h('div.counts',
+      h('span', h('strong', counts.new), 'new'),
+      h('span', h('strong', counts.learn), 'learning'),
+      h('span', h('strong', counts.review), 'review'));
+  }
+
   function render() {
     const { card } = cur;
     const counts = { new: 0, learn: 0, review: 0 };
     for (const c of session.queue) counts[cardKind(c)]++;
     if (!cur.done) counts[cur.mode === 'intro' ? 'new' : cardKind(card)]++;
-    const pct = Math.round((session.finished / Math.max(1, session.initial)) * 100);
     const side = card.color === 'white' ? 'White' : 'Black';
     const shown = cur.done ? [...card.path, card.san] : card.path;
-    const moveNo = Math.floor(card.path.length / 2) + 1;
-    const blank = cur.done ? '' : card.path.length % 2 === 0 ? ` ${moveNo}. ?` : ' ?';
+    const kind = cur.mode === 'intro' ? 'New move' : cardKind(card) === 'review' ? 'Review' : 'Learning';
+    const action = cur.phase === 'await'
+      ? h('button.btn.primary.big', { onclick: next }, 'Continue')
+      : cur.mode === 'quiz' && cur.phase !== 'leadin' && !cur.done
+        ? h('button.btn.primary.big', { onclick: reveal, disabled: cur.failed }, 'Show answer')
+        : null;
 
     panel.replaceChildren(...[
       h('div.session-top',
-        h('div.counts',
-          h('span.count.new', { title: 'New' }, counts.new),
-          h('span.count.learn', { title: 'Learning' }, counts.learn),
-          h('span.count.review', { title: 'Review' }, counts.review),
-        ),
+        h('span', kind),
+        h('span', `${session.finished} of ${session.initial} done`),
         h('button.btn.ghost.small', { onclick: () => showHome() }, 'End session'),
       ),
-      h('div.progress', h('div.progress-bar', { style: `width:${pct}%` })),
       h('div.prompt',
-        h(`span.side-chip.${card.color}`),
-        h('div',
-          h('div.eyebrow', cur.mode === 'intro' ? 'New move' : cur.phase === 'leadin' ? 'Watch the line' : 'Your move'),
-          h('h2', cur.phase === 'leadin' ? `Playing as ${side}` : `${side} to play`),
-        ),
+        openingEl(cur.names[cur.done ? 1 : 0]),
+        h('h2', cur.phase === 'leadin' ? `Playing as ${side}` : `${side} to play`),
       ),
-      h('div.line', (formatLine(shown) || 'Starting position') + blank),
-      openingEl(cur.names[cur.done ? 1 : 0]),
-      cur.status ? h(`div.status.${cur.status.kind}`, cur.status.text) : h('div.status.idle', cur.phase === 'leadin' ? ' ' : 'Play your move on the board'),
+      scoresheet(shown, { blank: !cur.done, played: cur.done }),
+      cur.status ? h(`div.status.${cur.status.kind}`, cur.status.text) : h('div.status.idle', cur.phase === 'leadin' ? ' ' : 'Your move. Play it on the board.'),
       cur.done && card.comment ? h('div.note', card.comment) : null,
       h('div.spacer'),
-      cur.phase === 'await'
-        ? h('button.btn.primary', { onclick: next }, 'Continue')
-        : cur.mode === 'quiz' && cur.phase !== 'leadin' && !cur.done
-          ? h('button.btn', { onclick: reveal, disabled: cur.failed }, 'Show answer')
-          : null,
-      h('div.footnote', 'Space shows the answer or continues'),
+      action ? h('div.btn-row', action, canHover() ? h('span.hint-key', 'or press Space') : null) : null,
+      tally(session.finished, session.initial),
+      countsEl(counts),
     ].filter(Boolean));
   }
 
@@ -457,26 +459,22 @@ export function mountTrain(root, { go }) {
     const { line } = cur;
     const total = line.steps.length;
     const side = line.color === 'white' ? 'White' : 'Black';
-    const pct = Math.round((cur.step / total) * 100);
     panel.replaceChildren(...[
       h('div.session-top',
-        h('div.counts', h('span.count.line', cur.done ? 'Done' : `Move ${Math.min(cur.step + 1, total)} of ${total}`)),
+        h('span', 'Full line'),
+        h('span', cur.done ? 'Done' : `Move ${Math.min(cur.step + 1, total)} of ${total}`),
         h('button.btn.ghost.small', { onclick: () => showHome(session) }, cur.done ? 'Finish' : 'Skip line'),
       ),
-      h('div.progress', h('div.progress-bar', { style: `width:${pct}%` })),
       h('div.prompt',
-        h(`span.side-chip.${line.color}`),
-        h('div',
-          h('div.eyebrow', 'Full line'),
-          h('h2', cur.done ? 'Line complete' : cur.phase === 'input' ? `${side} to play` : `Playing as ${side}`),
-        ),
+        openingEl(cur.name),
+        h('h2', cur.done ? 'Line complete' : cur.phase === 'input' ? `${side} to play` : `Playing as ${side}`),
       ),
-      h('div.line', formatLine(line.sans.slice(0, cur.ply)) || 'Starting position'),
-      openingEl(cur.name),
-      cur.status ? h(`div.status.${cur.status.kind}`, cur.status.text) : h('div.status.idle', 'Play every one of your moves from memory'),
+      scoresheet(line.sans.slice(0, cur.ply), { blank: cur.phase === 'input' }),
+      cur.status ? h(`div.status.${cur.status.kind}`, cur.status.text) : h('div.status.idle', 'Play every one of your moves from memory.'),
       h('div.spacer'),
-      cur.phase === 'input' ? h('button.btn', { onclick: revealLine, disabled: cur.failed }, 'Show move') : null,
-      h('div.footnote', 'Extra practice: this line does not change your review schedule'),
+      cur.phase === 'input' ? h('div.btn-row', h('button.btn.primary.big', { onclick: revealLine, disabled: cur.failed }, 'Show move'), canHover() ? h('span.hint-key', 'or press Space') : null) : null,
+      tally(cur.step, total),
+      h('div.footnote', 'Extra practice: this line does not change your review schedule.'),
     ].filter(Boolean));
   }
 

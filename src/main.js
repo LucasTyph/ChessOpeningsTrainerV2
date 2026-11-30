@@ -12,6 +12,9 @@ import { mountStats } from './statsview.js';
 import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
 import { finishLichessLogin, lichessAuth } from './lichess.js';
 import './install.js'; // listens for the browser's "can be installed" event from the start
+import { applyTheme, toggleTheme, resolvedTheme, onThemeChange } from './theme.js';
+
+applyTheme(); // before anything is drawn, so there is no flash of the other theme
 
 const VIEWS = {
   train: { label: 'Train', mount: mountTrain },
@@ -24,6 +27,15 @@ const VIEWS = {
 const main = h('main');
 const nav = h('nav');
 const syncDot = h('button.sync-dot', { onclick: () => go('settings'), hidden: !syncConfigured });
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></svg>';
+const themeBtn = h('button.icon-btn', { type: 'button', onclick: () => toggleTheme() });
+function drawThemeBtn() {
+  const dark = resolvedTheme() === 'dark';
+  themeBtn.innerHTML = dark ? SUN : MOON; // fixed icons from this file, no user text
+  themeBtn.title = dark ? 'Switch to light' : 'Switch to dark';
+  themeBtn.setAttribute('aria-label', themeBtn.title);
+}
 let cleanup = null;
 let active = null;
 
@@ -53,8 +65,8 @@ function drawSyncDot() {
 
 document.body.append(
   h('header',
-    h('div.brand', h('span.brand-mark', '♞'), h('span', 'Openings Trainer'), syncDot),
-    nav,
+    h('div.brand', h('span.brand-name', 'Openings Trainer'), h('span.brand-tag', 'REPERTOIRE · SPACED REPETITION')),
+    h('div.head-right', nav, syncDot, themeBtn),
   ),
   main,
 );
@@ -72,6 +84,12 @@ if (!save()) toast('This browser is blocking storage — progress will not be ke
 
 drawSyncDot();
 onSyncChange(drawSyncDot);
+drawThemeBtn();
+onThemeChange(() => {
+  drawThemeBtn();
+  // The Stats charts take their colours from the theme when drawn.
+  if (active === 'stats') go('stats');
+});
 initSync(() => {
   // Data from another device arrived: redraw the current screen with it.
   if (!isBusy()) go(active);

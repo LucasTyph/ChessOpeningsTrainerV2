@@ -48,13 +48,59 @@ function tokenize(text) {
     i = j;
     if (RESULTS.has(word)) { cur = null; continue; }
     if (word[0] === '$') continue;
-    word = word.replace(/^\d+\.*/, '').replace(/^\.+/, '');
+    word = castle(word).replace(/^\d+\.+/, '').replace(/^\.+/, '');
+    if (/^\d+$/.test(word)) continue;
     word = word.replace(/[!?]+$/, '');
     if (!word) continue;
     word = word.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
     game().tokens.push({ t: 'm', v: word });
   }
   return games;
+}
+
+const castle = (w) => w.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+
+/**
+ * Read typed moves such as "1. e4 e5 2. Nf3" or "Nf3 Nc6 Bb5".
+ * Returns { fromStart, words }: fromStart when the text begins at move 1,
+ * words are the move texts with numbers, results and annotations removed.
+ */
+export function parseMoveText(text) {
+  const clean = text.replace(/^﻿/, '').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
+  const fromStart = /^\s*1\s*\.(?!\.)/.test(clean);
+  const words = [];
+  for (let word of clean.split(/\s+/)) {
+    if (/^(1-0|0-1|1\/2-1\/2|½-½|\*)$/.test(word)) continue;
+    word = castle(castle(word).replace(/^\d+\.+/, '').replace(/^\.+/, '').replace(/[!?]+$/, ''));
+    if (!word || word[0] === '$' || /^\d+$/.test(word)) continue;
+    words.push(word);
+  }
+  return { fromStart, words };
+}
+
+/**
+ * Play `words` from the position of `chess` (a chess.js game, left at the
+ * end) and add them below `node`. Returns { nodes, added, error }: the nodes
+ * of the moves that were played, how many were new, and the problem with the
+ * first move that could not be played, if any.
+ */
+export function addMoves(node, chess, words) {
+  const nodes = [];
+  let added = 0;
+  for (const word of words) {
+    let mv = null;
+    // As typed first ("bxc3" is a pawn capture), then with a capital piece
+    // letter, since phone keyboards often type "nf3".
+    for (const w of [word, word[0].toUpperCase() + word.slice(1)]) {
+      try { mv = chess.move(w); break; } catch { /* try the next spelling */ }
+    }
+    if (!mv) return { nodes, added, error: `${word} is not a legal move here` };
+    const res = addChild(node, mv.san);
+    if (res.added) added++;
+    node = res.child;
+    nodes.push(node);
+  }
+  return { nodes, added, error: null };
 }
 
 function addChild(parent, san) {

@@ -121,4 +121,41 @@ const un = findGaps('white').filter((x) => x.type === 'unanswered');
 assert.deepEqual(un.map((x) => x.san), ['Nc6']);
 assert.equal(findGaps('white')[0].type, 'unanswered', 'unanswered moves come first');
 
+// --- typed moves ---
+const { parseMoveText, addMoves } = await import('../src/pgn.js');
+assert.deepEqual(parseMoveText('1. e4 e5 2.Nf3 Nc6!? 3. Bb5 {Spanish} 1-0'), { fromStart: true, words: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] });
+assert.deepEqual(parseMoveText('  Nf3 Nc6 Bb5'), { fromStart: false, words: ['Nf3', 'Nc6', 'Bb5'] });
+assert.deepEqual(parseMoveText('5... a6 6. 0-0 *'), { fromStart: false, words: ['a6', 'O-O'] });
+assert.equal(parseMoveText('1... e5').fromStart, false, 'a black first move continues from the current position');
+assert.deepEqual(parseMoveText('0-0-0 12 Kb1').words, ['O-O-O', 'Kb1']);
+const castled = { children: [] };
+assert.equal(importPgn('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. 0-0 Nf6 *', castled).errors.length, 0, 'castling written with zeros after a space');
+const typed = { children: [] };
+let chessT = new Chess();
+let res = addMoves(typed, chessT, ['e4', 'e5', 'nf3']);
+assert.equal(res.error, null);
+assert.deepEqual(res.nodes.map((n) => n.san), ['e4', 'e5', 'Nf3'], 'lower-case piece letters are understood');
+assert.equal(res.added, 3);
+res = addMoves(res.nodes[2], chessT, ['Nc6', 'Ke3', 'Bb5']);
+assert.equal(res.added, 1);
+assert.match(res.error, /^Ke3 /);
+chessT = new Chess();
+assert.equal(addMoves(typed, chessT, ['e4', 'e5']).added, 0, 'existing moves are not duplicated');
+
+// --- explore rows ---
+const { knownMoves, exploreRows } = await import('../src/explore.js');
+const known = await knownMoves(new Chess().fen());
+assert.equal(known.source, 'book');
+assert.ok(known.moves[0].n >= known.moves[1].n, 'most common first');
+const rep = { children: [] };
+importPgn('1. e4 (1. a3) *', rep);
+let rows = exploreRows(known.moves, rep.children);
+const e4 = rows.find((r) => r.san === 'e4');
+assert.ok(e4.node && e4.main && e4.share > 0.1);
+assert.ok(Math.abs(rows.reduce((s, r) => s + r.share, 0) - 1) < 1e-9);
+assert.ok(!rows.find((r) => r.san === 'd4').node);
+rows = exploreRows([{ san: 'd4', n: 3 }, { san: 'e4', n: 1 }], rep.children);
+assert.deepEqual(rows.map((r) => [r.san, r.share, !!r.node, r.main]),
+  [['d4', 0.75, false, false], ['e4', 0.25, true, true], ['a3', 0, true, false]], 'unknown repertoire moves come last');
+
 console.log(`ok — ${deck.cards.length} cards, ${whiteMoves} white-tree moves`);

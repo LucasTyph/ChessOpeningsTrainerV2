@@ -6,19 +6,26 @@ import { state, save, touchTrees, countMoves, getTreeVersion } from './store.js'
 import { getDeck, moveState } from './srs.js';
 import { nameForLine, splitName } from './openings.js';
 import { findGaps } from './gaps.js';
-import { importPgn, exportPgn } from './pgn.js';
+import { importPgn, exportPgn, parseMoveText, addMoves } from './pgn.js';
+import { knownMoves, exploreRows } from './explore.js';
 import { createBoard } from './board.js';
 import { h, modal, confirmDialog, toast, download, pickFiles, formatLine } from './ui.js';
 
 const MAX_GAPS = 150;
 const moveLabel = (san, ply) => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '.' : '…'} ${san}`;
+const canHover = () => window.matchMedia?.('(hover: hover)').matches;
 
 let rememberedColor = 'white';
+let rememberedView = 'moves';
 
 export function mountRepertoire(root) {
   let color = rememberedColor;
   let path = []; // nodes from the root to the selected move
-  let view = 'moves'; // 'moves' | 'gaps'
+  let view = rememberedView; // 'moves' | 'explore' | 'gaps'
+  let known = null; // known moves for the current position: { source, moves }
+  let knownFor = null; // the FEN `known` belongs to
+  let hideUndo = null; // closes the last "Added … Undo" toast
+  let typed = ''; // text in the Add moves box, kept across redraws
   let allGaps = false; // also list the rarer book replies
   let hint = null; // arrow to show on the next board update
   let gapCache = null; // { key, gaps }
@@ -55,14 +62,55 @@ export function mountRepertoire(root) {
     const { chess } = position();
     let mv;
     try { mv = chess.move({ from, to, promotion }); } catch { return sync(); }
+    addMove(mv.san, true);
+  }
+
+  /** Add a move after the current position (if new); `go` also moves there. */
+  function addMove(san, go) {
     const parent = path.length ? path[path.length - 1] : tree();
-    let child = parent.children.find((c) => c.san === mv.san);
-    if (!child) {
-      child = { san: mv.san, children: [] };
+    const ply = path.length;
+    let child = parent.children.find((c) => c.san === san);
+    const isNew = !child;
+    if (isNew) {
+      child = { san, children: [] };
       parent.children.push(child);
       changed();
+      if (hideUndo) hideUndo();
+      hideUndo = toast(`Added ${moveLabel(san, ply)}`, 'ok', { label: 'Undo', run: () => undoAdd(parent, child) });
     }
-    path.push(child);
+    if (go) {
+      path.push(child);
+      sync();
+    } else render();
+  }
+
+  function undoAdd(parent, child) {
+    if (child.children.length) return toast('Moves were added after it; use Delete move instead', 'bad');
+    const i = parent.children.indexOf(child);
+    if (i < 0) return;
+    parent.children.splice(i, 1);
+    changed();
+    const at = path.indexOf(child);
+    if (at >= 0) path = path.slice(0, at);
+    sync();
+  }
+
+  /** Add typed moves, from the start ("1. e4 …") or from the current position. */
+  function addTyped() {
+    const { fromStart, words } = parseMoveText(typed);
+    if (!words.length) return toast('Type some moves first, e.g. Nf3 Nc6', 'bad');
+    const base = fromStart ? [] : path.slice();
+    const chess = new Chess();
+    for (const n of base) chess.move(n.san);
+    const res = addMoves(base.length ? base[base.length - 1] : tree(), chess, words);
+    if (res.added) changed();
+    if (res.nodes.length) path = [...base, ...res.nodes];
+    const added = `${res.added} new move${res.added === 1 ? '' : 's'}`;
+    if (res.error) toast(res.nodes.length ? `Added ${added}, then stopped: ${res.error}` : res.error, 'bad');
+    else {
+      toast(res.added ? `Added ${added}` : 'Those moves are already in your repertoire', 'ok');
+      typed = '';
+    }
     sync();
   }
 
@@ -102,6 +150,11 @@ export function mountRepertoire(root) {
     const parent = parentOf(path.length - 1);
     parent.children = [node, ...parent.children.filter((c) => c !== node)];
     changed();
+    render();
+  }
+
+  function setView(v) {
+    view = rememberedView = v;
     render();
   }
 
@@ -169,7 +222,7 @@ export function mountRepertoire(root) {
 
   /** Jump to the position of a gap so the missing moves can be added. */
   function openGap(gap) {
-    view = 'moves';
+    view = rememberedView = 'moves';
     const label = moveLabel(gap.san, gap.sans.length);
     if (gap.type === 'unanswered') {
       const parent = gap.nodes.length ? gap.nodes[gap.nodes.length - 1] : tree();
@@ -213,6 +266,76 @@ export function mountRepertoire(root) {
         ? h('button.btn.ghost.small', { onclick: () => { allGaps = !allGaps; render(); } }, allGaps ? 'Common only' : 'Show rare too')
         : null);
     return [head, box];
+  }
+
+  // ---------- explore ----------
+
+  function renderExplore() {
+    const { chess } = position();
+    const fen = chess.fen();
+    const parent = path.length ? path[path.length - 1] : tree();
+    const ply = path.length;
+    const mine = (ply % 2 === 0) === (color === 'white');
+
+    if (knownFor !== fen) {
+      knownFor = fen;
+      known = null;
+      knownMoves(fen).then((res) => {
+        if (knownFor !== fen) return;
+        known = res;
+        if (view === 'explore') render();
+      });
+    }
+
+    const rows = exploreRows(known?.moves || [], parent.children);
+    const list = h('div.tree.explore',
+      h('div.ex-head',
+        h('span', mine ? 'Your move' : 'Their replies'),
+        h('span.ex-head-n', rows.some((r) => r.n) ? 'Book lines' : '')));
+
+    if (!rows.length && known) {
+      list.append(h('div.tree-empty',
+        h('strong', chess.isGameOver() ? 'The game is over here' : 'No known moves here'),
+        h('span', 'The opening book has nothing for this position. Play a move on the board or type one below to add it.')));
+    }
+
+    for (const row of rows) {
+      let mv = null;
+      try { mv = chess.move(row.san); chess.undo(); } catch { /* not legal */ }
+      const node = row.node;
+      const status = node
+        ? (!mine && !node.children.length
+          ? h('span.gap-tag', 'no answer')
+          : h('span.ex-in', { title: 'In your repertoire' }, row.main && parent.children.length > 1 ? '✓ main' : '✓'))
+        : h('button.ex-add', {
+          title: `Add ${row.san} without moving`, 'aria-label': `Add ${row.san}`,
+          onclick: (e) => { e.stopPropagation(); addMove(row.san, false); },
+        }, '+');
+      const go = () => (node ? goTo([...path, node]) : addMove(row.san, true));
+      list.append(h(`div.ex-row${node ? '.in' : ''}${mine ? '.mine' : ''}`, {
+        role: 'button', tabindex: 0,
+        title: node ? `Go to ${row.san}` : `Add ${row.san} and go there`,
+        onclick: go,
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } },
+        onmouseenter: mv && canHover() ? () => board.arrows([{ from: mv.from, to: mv.to, brush: 'paleBlue' }]) : null,
+        onmouseleave: mv && canHover() ? () => board.arrows([]) : null,
+      },
+      h('span.ex-move',
+        mine && node ? h(`span.dot-st.st-${moveState(getDeck().keyOf.get(node))}`) : null,
+        moveLabel(row.san, ply)),
+      h('span.ex-bar', row.share ? h('span.ex-fill', { style: `width:${Math.max(2, Math.round(row.share * 100))}%` }) : null),
+      h('span.ex-n', row.n ? row.n : ''),
+      h('span.ex-status', status)));
+    }
+
+    const input = h('input.input', {
+      type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'done', value: typed,
+      oninput: (e) => { typed = e.target.value; },
+      placeholder: path.length ? 'Type moves to add from here, e.g. Nf3 Nc6' : 'Type moves to add, e.g. 1. e4 e5 2. Nf3',
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } },
+    });
+    const addBox = h('div.add-line', input, h('button.btn.small', { onclick: addTyped }, 'Add'));
+    return [list, addBox];
   }
 
   // ---------- rendering ----------
@@ -286,13 +409,14 @@ export function mountRepertoire(root) {
           h('button.btn.small', { onclick: doExport }, 'Export PGN'),
         ),
       ),
+      view === 'gaps' ? null : h('div.rep-mode', h(`span.side-chip.small.${color}`), `Editing ${color === 'white' ? 'White' : 'Black'}: play a move on the board${view === 'explore' ? ' or pick one below' : ' or use Explore'} to add it`),
       h('div.rep-tabs',
-        h(`button.tab${view === 'moves' ? '.on' : ''}`, { onclick: () => { view = 'moves'; render(); } }, 'Moves'),
-        h(`button.tab${view === 'gaps' ? '.on' : ''}`, { onclick: () => { view = 'gaps'; render(); } }, 'Gaps'),
+        ['moves', 'explore', 'gaps'].map((v) => h(`button.tab${view === v ? '.on' : ''}`, { onclick: () => setView(v) },
+          { moves: 'Moves', explore: 'Explore', gaps: 'Gaps' }[v])),
         h('div.spacer'),
         opening ? h('div.opening', { title: opening.title }, h('span.eco', opening.eco), opening.title) : null,
       ),
-      ...(view === 'gaps' ? renderGaps() : [treeBox]),
+      ...(view === 'gaps' ? renderGaps() : view === 'explore' ? renderExplore() : [treeBox]),
       view === 'moves' ? note : null,
       h('div.rep-nav',
         h('button.btn.icon', { title: 'Start (↑)', onclick: () => goTo([]), disabled: !node }, '⏮'),
@@ -303,12 +427,14 @@ export function mountRepertoire(root) {
         node && parent.children[0] !== node ? h('button.btn.small', { onclick: makeMain, title: 'Make this the main line' }, 'Make main') : null,
         h('button.btn.small.danger-ghost', { onclick: removeCurrent, disabled: !node }, 'Delete move'),
       ),
-      view === 'gaps'
+      view === 'explore'
+        ? h('div.footnote', 'From the built-in opening book: counts are named lines that follow, not games. + adds a move without going to it.')
+        : view === 'gaps'
         ? h('div.footnote', 'Opponent moves you have no answer to. The count is how many named opening-book lines follow that move: a rough guide to how standard it is, not game statistics.')
         : h('div.footnote',
           h('div.legend', ['new', 'learn', 'young', 'mature'].map((k) =>
             h('span.legend-item', h(`span.dot-st.st-${k}`), { new: 'New', learn: 'Learning', young: 'Young', mature: 'Mature' }[k]))),
-          'Play a move on the board to add it. The dotted moves are yours, the ones you get quizzed on.'),
+          'The dotted moves are yours, the ones you get quizzed on.'),
     ].filter(Boolean));
     const act = treeBox.querySelector('.mv.active');
     if (act) act.scrollIntoView({ block: 'nearest' });

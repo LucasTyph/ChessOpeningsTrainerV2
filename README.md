@@ -57,7 +57,14 @@ during training and in the editor.
 The **Repertoire** tab keeps a separate move tree for White and for Black.
 
 - **Add moves** by playing them on the board. Play the opponent's replies too,
-  so the app knows which positions to quiz you on.
+  so the app knows which positions to quiz you on. Each added move can be
+  undone from the message that appears.
+- **Explore** lists the known moves for the position on the board, from the
+  built-in opening book, with how many named lines follow each one. Your
+  moves are ticked, and opponent moves you have not answered are marked.
+  Tap a move to add it and go there, or **+** to add it without moving.
+  You can also type moves (`1. e4 e5 2. Nf3` from the start, or `Nf3 Nc6`
+  from the current position) and press **Add**.
 - **Delete move** removes the selected move and everything after it.
 - **Make main** promotes a sideline to the main line.
 - **Import PGN** from a file or by pasting. Variations and comments are kept,
@@ -140,6 +147,7 @@ node scripts/build-openings.mjs
 | `src/srs.js` | Card generation, scheduling, full-line picker |
 | `src/openings.js`, `src/openings-data.js` | Opening book: names and known continuations |
 | `src/gaps.js` | Coverage gap finder |
+| `src/explore.js` | Known moves for a position (Explore tab) |
 | `src/repertoire.js` | Repertoire editor |
 | `src/pgn.js` | PGN import and export |
 | `src/board.js` | Board wrapper around chessground |

@@ -63,11 +63,15 @@ export function confirmDialog(title, message, { ok = 'Confirm', danger = false }
 }
 
 let toastBox = null;
-export function toast(message, kind = '') {
+/** Short message at the bottom. `action`: { label, run } adds a button (e.g. Undo). */
+export function toast(message, kind = '', action = null) {
   if (!toastBox) { toastBox = h('div.toasts'); document.body.append(toastBox); }
-  const el = h(`div.toast${kind ? '.' + kind : ''}`, message);
+  const hide = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+  const el = h(`div.toast${kind ? '.' + kind : ''}`, message,
+    action && h('button.toast-action', { onclick: () => { hide(); action.run(); } }, action.label));
   toastBox.append(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, 3200);
+  setTimeout(hide, action ? 5000 : 3200);
+  return hide;
 }
 
 export function download(filename, text, type = 'text/plain') {

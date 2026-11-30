@@ -8,9 +8,10 @@ with no install, no account and no server.
 
 Open it online: <https://lucastyph.github.io/ChessOpeningsTrainerV2/>
 
-**On a phone** (Android, Chrome): open that address, then use the menu's
-**Add to home screen** / **Install app**. It then opens like an app, full
-screen, and works offline.
+**On a phone** (Android, Chrome): open that address, go to **Settings → App**
+and press **Install**. If there is no button, open Chrome's ⋮ menu, tap **Add
+to home screen**, then **Install**. It then opens like an app, full screen,
+and works offline. (iPhone: in Safari, Share → Add to Home Screen.)
 
 Or run it from your own computer:
 

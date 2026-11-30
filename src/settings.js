@@ -4,6 +4,7 @@ import { state, save, replaceState, exportState, countMoves } from './store.js';
 import { sfx, pieceSound, PIECE_SETS } from './sound.js';
 import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut, canUseLink } from './sync.js';
 import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
+import { installState, promptInstall, onInstallChange, isIOS } from './install.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
 
 export function mountSettings(root, { go }) {
@@ -260,8 +261,37 @@ export function mountSettings(root, { go }) {
   const stamp = new Date().toISOString().slice(0, 10);
   const moves = countMoves(state.trees.white) + countMoves(state.trees.black);
 
+  // ---------- install as an app ----------
+
+  const appCard = h('div.card');
+  function drawApp() {
+    const st = installState();
+    const android = /Android/i.test(navigator.userAgent);
+    const steps = isIOS()
+      ? 'In Safari, tap the Share button, then Add to Home Screen.'
+      : android
+        ? 'In Chrome, tap the ⋮ menu at the top right, then Add to home screen, then Install.'
+        : 'In Chrome or Edge, click the install icon at the right end of the address bar, or open the browser menu and look for Install.';
+    const body = st === 'installed'
+      ? row('Installed', 'You are using the installed app. It opens full screen and works offline.', null)
+      : st === 'available'
+        ? row('Install as an app', 'Puts it on your home screen or apps list. It opens full screen, like any other app, and works offline.',
+          h('button.btn.small.primary', {
+            onclick: async () => { if (await promptInstall()) toast('Installed', 'ok'); drawApp(); },
+          }, 'Install'))
+        : st === 'file'
+          ? row('Install as an app', h('span', 'This downloaded copy cannot be installed. Open ',
+            h('a', { href: 'https://lucastyph.github.io/ChessOpeningsTrainerV2/', target: '_blank', rel: 'noopener' }, 'the website'),
+            ' to install the app.'), null)
+          : row('Install as an app', `Puts it on your home screen or apps list, opening full screen and working offline. ${steps} If that option is missing, the app may already be installed.`, null);
+    appCard.replaceChildren(h('div.card-title', 'App'), body);
+  }
+  drawApp();
+  const offInstall = onInstallChange(drawApp);
+
   root.append(h('div.settings',
     h('h2', 'Settings'),
+    appCard,
     h('div.card',
       h('div.card-title', 'Training'),
       row('New moves per day', 'How many unseen moves are introduced each day.', number('newPerDay', 0, 200)),
@@ -290,5 +320,5 @@ export function mountSettings(root, { go }) {
     ),
   ));
 
-  return () => { offSync(); offLichess(); };
+  return () => { offSync(); offLichess(); offInstall(); };
 }

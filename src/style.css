@@ -398,7 +398,10 @@ button { -webkit-tap-highlight-color: transparent; }
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   }
   .nav-btn { flex: 1; padding: 10px 0; font-size: 14.5px; }
-  main { padding: 8px 8px calc(76px + env(safe-area-inset-bottom)); overflow-y: auto; }
+  /* A plain block here, not flex: browsers leave a flex scroller's bottom padding
+     out of the scroll range, which let the bottom bar cover the end of each page. */
+  main { display: block; padding: 8px 8px calc(76px + env(safe-area-inset-bottom)); overflow-y: auto; }
+  main > * { margin-left: auto; margin-right: auto; }
   .layout { gap: 10px; }
   .board-wrap { border-radius: 4px; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
   .panel { padding: 14px; gap: 10px; min-height: 0; }

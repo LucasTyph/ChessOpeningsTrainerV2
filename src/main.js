@@ -11,6 +11,7 @@ import { mountGames } from './yourgames.js';
 import { mountStats } from './statsview.js';
 import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
 import { finishLichessLogin, lichessAuth } from './lichess.js';
+import './install.js'; // listens for the browser's "can be installed" event from the start
 
 const VIEWS = {
   train: { label: 'Train', mount: mountTrain },

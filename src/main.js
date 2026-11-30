@@ -8,6 +8,7 @@ import { mountTrain } from './train.js';
 import { mountRepertoire } from './repertoire.js';
 import { mountSettings } from './settings.js';
 import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
+import { finishLichessLogin, lichessAuth } from './lichess.js';
 
 const VIEWS = {
   train: { label: 'Train', mount: mountTrain },
@@ -52,7 +53,14 @@ document.body.append(
   main,
 );
 
-go('train');
+// Coming back from approving the Lichess connection: finish it, on the Settings screen.
+const fromLichess = /[?&](code|error)=/.test(location.search);
+go(fromLichess ? 'settings' : 'train');
+finishLichessLogin().then((result) => {
+  if (result === 'connected') toast(`Connected to Lichess as ${lichessAuth().user}`, 'ok');
+  else if (result === 'denied') toast('Lichess connection was cancelled');
+  else if (result === 'failed') toast('Could not connect to Lichess; try again', 'bad');
+});
 
 if (!save()) toast('This browser is blocking storage — progress will not be kept after you close the page', 'bad');
 

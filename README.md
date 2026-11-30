@@ -59,9 +59,11 @@ The **Repertoire** tab keeps a separate move tree for White and for Black.
 - **Add moves** by playing them on the board. Play the opponent's replies too,
   so the app knows which positions to quiz you on. Each added move can be
   undone from the message that appears.
-- **Explore** lists the known moves for the position on the board, from the
-  built-in opening book, with how many named lines follow each one. Your
-  moves are ticked, and opponent moves you have not answered are marked.
+- **Explore** lists the known moves for the position on the board: with a
+  Lichess account connected, how often each is played and how the games
+  ended (see below); otherwise from the built-in opening book, with how many
+  named lines follow each one. Your moves are ticked, and opponent moves you
+  have not answered are marked.
   Tap a move to add it and go there, or **+** to add it without moving.
   You can also type moves (`1. e4 e5 2. Nf3` from the start, or `Nf3 Nc6`
   from the current position) and press **Add**.
@@ -84,6 +86,21 @@ The **Repertoire** tab keeps a separate move tree for White and for Black.
 Arrow keys step through the tree: left and right move one move, up and down
 jump to the start and the end of the line.
 
+### Game data from Lichess
+
+Lichess only shares its opening explorer with signed-in users, so real game
+numbers need a free Lichess account. In **Settings → Game database**, press
+**Connect Lichess** and approve on lichess.org; no permissions are asked
+for. In the downloaded file, which cannot receive that sign-in, use **Paste
+a token** instead, with a token created on lichess.org without any
+permissions ticked.
+
+The connection is kept on that device only: it is not in the project and
+not synced, so connect once on each device. Choose between Lichess players
+(filtered by rating and time control) and Masters games. Answers are saved
+on the device for 30 days, so positions you have seen open instantly and
+work offline. Without a connection, Explore uses the built-in opening book.
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -92,6 +109,7 @@ jump to the start and the end of the line.
 | Correct answers to learn a move | 2 | Times a new move must be played right before it is scheduled |
 | Auto-play speed | Normal | How fast the line is played out before your move |
 | Sound effects, volume | On | The right/wrong answer sounds |
+| Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore counts |
 
 ## Your data
 
@@ -127,8 +145,8 @@ npm run build
 `npm run build` writes `index.html` (the installable app, with
 `manifest.webmanifest` and the offline cache `sw.js`) and
 `ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
-checks the PGN, scheduling, opening book, gap, merge and sync logic; the sync
-test runs the real Supabase client against a fake server.
+checks the PGN, scheduling, opening book, gap, merge, sync and Lichess
+logic; the sync and Lichess tests run against fake servers.
 
 To try the installable version locally, run `node scripts/serve.mjs` and open
 <http://localhost:8080/>. The icons in `icons/` are drawn by
@@ -148,6 +166,7 @@ node scripts/build-openings.mjs
 | `src/openings.js`, `src/openings-data.js` | Opening book: names and known continuations |
 | `src/gaps.js` | Coverage gap finder |
 | `src/explore.js` | Known moves for a position (Explore tab) |
+| `src/lichess.js` | Lichess connection and opening explorer, with its cache |
 | `src/repertoire.js` | Repertoire editor |
 | `src/pgn.js` | PGN import and export |
 | `src/board.js` | Board wrapper around chessground |

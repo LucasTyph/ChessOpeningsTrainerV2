@@ -3,6 +3,7 @@
 import { state, save, replaceState, exportState, countMoves } from './store.js';
 import { sfx } from './sound.js';
 import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut } from './sync.js';
+import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
 
 export function mountSettings(root) {
@@ -133,6 +134,85 @@ export function mountSettings(root) {
   drawSync();
   const offSync = onSyncChange(drawSync);
 
+  // ---------- game database (Lichess) ----------
+
+  const dbCard = h('div.card');
+  let pasting = false;
+  let tokenText = '';
+
+  const chips = (key, values, label) => h('div.chips', values.map((v) => {
+    const on = (s[key] || []).includes(v);
+    return h(`button.chip${on ? '.on' : ''}`, {
+      'aria-pressed': on ? 'true' : 'false',
+      onclick: () => {
+        const cur = s[key] || [];
+        const next = on ? cur.filter((x) => x !== v) : [...cur, v].sort((a, b) => values.indexOf(a) - values.indexOf(b));
+        if (!next.length) return toast('Keep at least one selected', 'bad');
+        set(key, next);
+        drawDb();
+      },
+    }, label(v));
+  }));
+
+  function drawDb() {
+    const auth = lichessAuth();
+    const rows = [h('div.card-title', 'Game database')];
+
+    if (auth) {
+      rows.push(row(`Connected to Lichess as ${auth.user}`,
+        `Explore shows how often each move is played. ${auth.via === 'pasted' ? 'Uses the token you pasted; it' : 'The connection'} is kept on this device only.`,
+        h('button.btn.small.ghost', {
+          onclick: async () => { await disconnectLichess(); toast('Disconnected from Lichess'); },
+        }, 'Disconnect')));
+    } else {
+      rows.push(row('Lichess',
+        'Connect a free Lichess account to see in Explore how often each move is played. Lichess only gives this data to signed-in users. The connection is kept on this device only.',
+        h('div.btn-row',
+          canRedirect() ? h('button.btn.small.primary', {
+            onclick: () => startLichessLogin().catch((e) => toast(`Could not start: ${e.message}`, 'bad')),
+          }, 'Connect Lichess') : null,
+          canRedirect() ? h('button.btn.small.ghost', { onclick: () => { pasting = !pasting; drawDb(); } }, 'Paste a token') : null)));
+      if (pasting || !canRedirect()) {
+        const input = h('input.input', {
+          type: 'password', placeholder: 'lip_…', autocomplete: 'off', value: tokenText,
+          oninput: (e) => { tokenText = e.target.value; },
+        });
+        const saveToken = async () => {
+          try {
+            const user = await useLichessToken(tokenText);
+            tokenText = '';
+            pasting = false;
+            toast(`Connected to Lichess as ${user}`, 'ok');
+          } catch (e) { toast(e.message, 'bad'); }
+        };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveToken(); });
+        rows.push(row('Personal token',
+          h('span', 'Create one on ',
+            h('a', { href: 'https://lichess.org/account/oauth/token/create?description=Chess+Openings+Trainer', target: '_blank', rel: 'noopener' }, 'lichess.org'),
+            ' without ticking any permissions, then paste it here.'),
+          h('div.sync-form', input, h('button.btn.small.primary', { onclick: saveToken }, 'Save'))));
+      }
+    }
+
+    const masters = s.explorerDb === 'masters';
+    rows.push(row('Games from', masters ? 'Over-the-board games between masters (2200+).' : 'Games played on Lichess, filtered below.',
+      h('div.seg', [['lichess', 'Lichess players'], ['masters', 'Masters']].map(([v, label]) =>
+        h(`button.seg-btn${(s.explorerDb || 'lichess') === v ? '.on' : ''}`, { onclick: () => { set('explorerDb', v); drawDb(); } }, label)))));
+    if (!masters) {
+      rows.push(h('div.set-row.col',
+        h('div', h('div.set-title', 'Ratings'), h('div.set-hint', 'Pick the levels you usually play against.')),
+        chips('ratings', RATINGS, (r) => (r === 0 ? 'Under 1000' : r === 2500 ? '2500+' : String(r)))));
+      rows.push(h('div.set-row.col',
+        h('div', h('div.set-title', 'Time controls')),
+        chips('speeds', SPEEDS, (v) => v[0].toUpperCase() + v.slice(1))));
+    }
+    rows.push(row('Saved answers', 'Lichess answers are kept on this device for 30 days, so positions you have seen open instantly and work offline.',
+      h('button.btn.small.ghost', { onclick: async () => { await clearExplorerCache(); toast('Saved answers cleared', 'ok'); } }, 'Clear')));
+    dbCard.replaceChildren(...rows);
+  }
+  drawDb();
+  const offLichess = onLichessChange(drawDb);
+
   const stamp = new Date().toISOString().slice(0, 10);
   const moves = countMoves(state.trees.white) + countMoves(state.trees.black);
 
@@ -150,6 +230,7 @@ export function mountSettings(root) {
       row('Volume', null, volume),
     ),
     syncCard,
+    dbCard,
     h('div.card',
       h('div.card-title', 'Data'),
       row('Backup', `Everything (${moves} moves, progress, settings) is kept in this browser${syncInfo().user ? ' and synced to your account' : ''}. A backup file is a copy you control.`,
@@ -163,5 +244,5 @@ export function mountSettings(root) {
     ),
   ));
 
-  return () => offSync();
+  return () => { offSync(); offLichess(); };
 }

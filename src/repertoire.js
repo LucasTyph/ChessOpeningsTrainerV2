@@ -7,7 +7,8 @@ import { getDeck, moveState } from './srs.js';
 import { nameForLine, splitName } from './openings.js';
 import { findGaps } from './gaps.js';
 import { importPgn, exportPgn, parseMoveText, addMoves } from './pgn.js';
-import { knownMoves, exploreRows } from './explore.js';
+import { knownMoves, exploreRows, compact } from './explore.js';
+import { lichessAuth, describeExplorer, onLichessChange } from './lichess.js';
 import { createBoard } from './board.js';
 import { h, modal, confirmDialog, toast, download, pickFiles, formatLine } from './ui.js';
 
@@ -23,7 +24,7 @@ export function mountRepertoire(root) {
   let path = []; // nodes from the root to the selected move
   let view = rememberedView; // 'moves' | 'explore' | 'gaps'
   let known = null; // known moves for the current position: { source, moves }
-  let knownFor = null; // the FEN `known` belongs to
+  let knownFor = null; // position + source `known` belongs to
   let hideUndo = null; // closes the last "Added … Undo" toast
   let typed = ''; // text in the Add moves box, kept across redraws
   let allGaps = false; // also list the rarer book replies
@@ -277,26 +278,32 @@ export function mountRepertoire(root) {
     const ply = path.length;
     const mine = (ply % 2 === 0) === (color === 'white');
 
-    if (knownFor !== fen) {
-      knownFor = fen;
+    const key = `${fen}|${lichessAuth() ? describeExplorer(state.settings) : 'book'}`;
+    if (knownFor !== key) {
+      knownFor = key;
       known = null;
-      knownMoves(fen).then((res) => {
-        if (knownFor !== fen) return;
-        known = res;
-        if (view === 'explore') render();
-      });
+      // A short pause first, so stepping quickly through moves does not send a request for each.
+      setTimeout(() => {
+        if (knownFor !== key) return;
+        knownMoves(fen, state.settings).then((res) => {
+          if (knownFor !== key) return;
+          known = res;
+          if (view === 'explore') render();
+        });
+      }, lichessAuth() ? 200 : 0);
     }
 
-    const rows = exploreRows(known?.moves || [], parent.children);
+    const games = known?.source === 'games';
+    const rows = exploreRows(known?.moves || [], parent.children, known?.total || null);
     const list = h('div.tree.explore',
       h('div.ex-head',
         h('span', mine ? 'Your move' : 'Their replies'),
-        h('span.ex-head-n', rows.some((r) => r.n) ? 'Book lines' : '')));
+        h('span.ex-head-n', !known ? 'Loading…' : rows.some((r) => r.n) ? (games ? 'Games' : 'Lines') : '')));
 
     if (!rows.length && known) {
       list.append(h('div.tree-empty',
         h('strong', chess.isGameOver() ? 'The game is over here' : 'No known moves here'),
-        h('span', 'The opening book has nothing for this position. Play a move on the board or type one below to add it.')));
+        h('span', `${games ? 'No games in the database reach' : 'The opening book has nothing for'} this position. Play a move on the board or type one below to add it.`)));
     }
 
     for (const row of rows) {
@@ -323,8 +330,9 @@ export function mountRepertoire(root) {
       h('span.ex-move',
         mine && node ? h(`span.dot-st.st-${moveState(getDeck().keyOf.get(node))}`) : null,
         moveLabel(row.san, ply)),
-      h('span.ex-bar', row.share ? h('span.ex-fill', { style: `width:${Math.max(2, Math.round(row.share * 100))}%` }) : null),
-      h('span.ex-n', row.n ? row.n : ''),
+      h('span.ex-share', row.share ? `${row.share >= 0.1 ? Math.round(row.share * 100) : (row.share * 100).toFixed(1).replace(/\.0$/, '')}%` : ''),
+      games && row.n ? resultBar(row) : h('span.ex-bar', row.share ? h('span.ex-fill', { style: `width:${Math.max(2, Math.round(row.share * 100))}%` }) : null),
+      h('span.ex-n', row.n ? compact(row.n) : ''),
       h('span.ex-status', status)));
     }
 
@@ -336,6 +344,26 @@ export function mountRepertoire(root) {
     });
     const addBox = h('div.add-line', input, h('button.btn.small', { onclick: addTyped }, 'Add'));
     return [list, addBox];
+  }
+
+  function resultBar(row) {
+    const pct = (x) => Math.round((x / row.n) * 100);
+    const w = pct(row.white); const d = pct(row.draws); const b = Math.max(0, 100 - w - d);
+    return h('span.ex-res', { title: `White wins ${w}% · draws ${d}% · Black wins ${b}%` },
+      h('span.res-w', { style: `flex:${w}` }), h('span.res-d', { style: `flex:${d}` }), h('span.res-b', { style: `flex:${b}` }));
+  }
+
+  function exploreFootnote() {
+    if (!known) return h('div.footnote', ' ');
+    if (known.source === 'games') {
+      return h('div.footnote', `${known.label}: ${compact(known.total)} games reach this position. The bar shows White wins, draws and Black wins. + adds a move without going to it.`);
+    }
+    return h('div.footnote', ...[
+      known.note ? h('span.warn-text', known.note, ' ') : null,
+      'From the built-in opening book: counts are named lines that follow, not games. ',
+      known.note ? null : 'Connect a Lichess account in Settings for real game numbers. ',
+      '+ adds a move without going to it.',
+    ].filter(Boolean));
   }
 
   // ---------- rendering ----------
@@ -428,7 +456,7 @@ export function mountRepertoire(root) {
         h('button.btn.small.danger-ghost', { onclick: removeCurrent, disabled: !node }, 'Delete move'),
       ),
       view === 'explore'
-        ? h('div.footnote', 'From the built-in opening book: counts are named lines that follow, not games. + adds a move without going to it.')
+        ? exploreFootnote()
         : view === 'gaps'
         ? h('div.footnote', 'Opponent moves you have no answer to. The count is how many named opening-book lines follow that move: a rough guide to how standard it is, not game statistics.')
         : h('div.footnote',
@@ -449,7 +477,11 @@ export function mountRepertoire(root) {
 
   sync();
 
+  // Connecting or disconnecting Lichess (e.g. in another tab) changes the data source.
+  const offLichess = onLichessChange(() => { knownFor = null; if (view === 'explore') render(); });
+
   return () => {
+    offLichess();
     document.removeEventListener('keydown', onKey);
     board.destroy();
   };

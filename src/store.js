@@ -12,6 +12,10 @@ export const DEFAULT_SETTINGS = {
   speed: 'normal',
   sound: true,
   volume: 0.6,
+  // game database for Explore and Gaps (when a Lichess account is connected)
+  explorerDb: 'lichess', // 'lichess' | 'masters'
+  ratings: [1600, 1800, 2000],
+  speeds: ['blitz', 'rapid', 'classical'],
 };
 
 function blank() {

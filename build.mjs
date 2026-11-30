@@ -85,7 +85,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const fromNet = fetch(req).then((res) => {
-      if (res.ok) cache.put(req, res.clone());
+      if (res.ok && !new URL(req.url).search) cache.put(req, res.clone());
       return res;
     });
     const timeout = new Promise((resolve) => setTimeout(resolve, 3500));

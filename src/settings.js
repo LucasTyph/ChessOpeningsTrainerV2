@@ -206,6 +206,10 @@ export function mountSettings(root) {
         h('div', h('div.set-title', 'Time controls')),
         chips('speeds', SPEEDS, (v) => v[0].toUpperCase() + v.slice(1))));
     }
+    rows.push(row('Common replies', 'In Gaps, an opponent reply counts as common when it is played in at least this share of games.',
+      h('div.num-pct', number('gapShare', 1, 50), '%')));
+    rows.push(row('Lines to check', 'Gaps skips lines you reach in less than this share of your games. Lower finds more but needs more lookups.',
+      h('div.num-pct', number('gapReach', 1, 20), '%')));
     rows.push(row('Saved answers', 'Lichess answers are kept on this device for 30 days, so positions you have seen open instantly and work offline.',
       h('button.btn.small.ghost', { onclick: async () => { await clearExplorerCache(); toast('Saved answers cleared', 'ok'); } }, 'Clear')));
     dbCard.replaceChildren(...rows);

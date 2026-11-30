@@ -78,10 +78,12 @@ The **Repertoire** tab keeps a separate move tree for White and for Black.
   stands: new (grey ring), learning (orange), young (green ring) or mature
   (solid green, reviewed at intervals of three weeks or more).
 - **Gaps** lists opponent moves you have no answer to: moves in your tree that
-  you never replied to, and replies from the built-in opening book that are
-  missing from your tree. Each book reply shows how many named book lines
-  follow it, which is a rough guide to how standard it is, not game
-  statistics. Click a gap to jump to the position and add the moves.
+  you never replied to, and replies that are missing from your tree. With
+  Lichess connected, each gap shows how often you would meet it, as a share
+  of all your games with that colour, and the list is sorted by that (see
+  below). Without it, the replies come from the built-in opening book with
+  how many named lines follow them, a rough guide only. Click a gap to jump
+  to the position and add the moves.
 
 Arrow keys step through the tree: left and right move one move, up and down
 jump to the start and the end of the line.
@@ -101,6 +103,15 @@ not synced, so connect once on each device. Choose between Lichess players
 on the device for 30 days, so positions you have seen open instantly and
 work offline. Without a connection, Explore uses the built-in opening book.
 
+**How gaps are ranked.** Your own moves are certain; at each opponent turn,
+every reply has its share of the games played there. The chance of
+reaching a position is the product of those shares along the way, and a
+gap's number is that chance times how often the missing reply is played.
+For example, if 1. e4 c5 is played in 30% of games and 2. Nf3 d6 in 40%
+of those, a missing answer to 2... d6 shows 12%. The scan checks the most
+likely positions first, skips lines you reach in under 1% of your games,
+and lists a reply as common from 5% of games; both limits are in Settings.
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -109,7 +120,9 @@ work offline. Without a connection, Explore uses the built-in opening book.
 | Correct answers to learn a move | 2 | Times a new move must be played right before it is scheduled |
 | Auto-play speed | Normal | How fast the line is played out before your move |
 | Sound effects, volume | On | The right/wrong answer sounds |
-| Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore counts |
+| Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore and Gaps count |
+| Common replies | 5% | In Gaps, how often a reply must be played to count as common |
+| Lines to check | 1% | Gaps skips lines you reach in less of your games |
 
 ## Your data
 
@@ -145,7 +158,7 @@ npm run build
 `npm run build` writes `index.html` (the installable app, with
 `manifest.webmanifest` and the offline cache `sw.js`) and
 `ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
-checks the PGN, scheduling, opening book, gap, merge, sync and Lichess
+checks the PGN, scheduling, opening book, gap, merge, sync, Lichess and gap-ranking
 logic; the sync and Lichess tests run against fake servers.
 
 To try the installable version locally, run `node scripts/serve.mjs` and open
@@ -164,7 +177,7 @@ node scripts/build-openings.mjs
 | `src/train.js` | Training screen and session flow |
 | `src/srs.js` | Card generation, scheduling, full-line picker |
 | `src/openings.js`, `src/openings-data.js` | Opening book: names and known continuations |
-| `src/gaps.js` | Coverage gap finder |
+| `src/gaps.js`, `src/gapscan.js` | Coverage gaps from the opening book, and ranked from game data |
 | `src/explore.js` | Known moves for a position (Explore tab) |
 | `src/lichess.js` | Lichess connection and opening explorer, with its cache |
 | `src/repertoire.js` | Repertoire editor |

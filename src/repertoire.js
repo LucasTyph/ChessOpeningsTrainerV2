@@ -8,7 +8,8 @@ import { nameForLine, splitName } from './openings.js';
 import { findGaps } from './gaps.js';
 import { importPgn, exportPgn, parseMoveText, addMoves } from './pgn.js';
 import { knownMoves, exploreRows, compact } from './explore.js';
-import { lichessAuth, describeExplorer, onLichessChange } from './lichess.js';
+import { lichessAuth, describeExplorer, onLichessChange, explore } from './lichess.js';
+import { scanGaps, percent } from './gapscan.js';
 import { createBoard } from './board.js';
 import { h, modal, confirmDialog, toast, download, pickFiles, formatLine } from './ui.js';
 
@@ -30,6 +31,8 @@ export function mountRepertoire(root) {
   let allGaps = false; // also list the rarer book replies
   let hint = null; // arrow to show on the next board update
   let gapCache = null; // { key, gaps }
+  let scan = null; // game-data gap scan: { key, result, controller }
+  let lastView = null; // view drawn last, to keep the list's scroll position
 
   const boardEl = h('div.board');
   const panel = h('div.panel.rep');
@@ -241,7 +244,100 @@ export function mountRepertoire(root) {
     sync();
   }
 
+  /** The game-data scan for the current colour, tree and settings; started when needed. */
+  function gameScan() {
+    const st = state.settings;
+    const key = `${color}|${getTreeVersion()}|${describeExplorer(st)}|${st.gapShare}|${st.gapReach}`;
+    if (scan && scan.key === key) return scan;
+    if (scan) scan.controller.abort();
+    const my = { key, result: null, controller: new AbortController(), drawnAt: 0 };
+    scan = my;
+    const update = (res) => {
+      my.result = res;
+      if (scan !== my || view !== 'gaps') return;
+      // Redraw at most a few times a second while scanning.
+      const finished = res.done || res.error || res.aborted;
+      if (finished || Date.now() - my.drawnAt > 400) { my.drawnAt = Date.now(); render(); }
+    };
+    scanGaps(tree(), color, {
+      getMoves: (fen) => explore(fen, state.settings),
+      minReach: (st.gapReach ?? 1) / 100,
+      minShare: (st.gapShare ?? 5) / 100,
+      signal: my.controller.signal,
+      onUpdate: update,
+    }).then(update);
+    return my;
+  }
+
+  function restartScan() {
+    if (scan) scan.controller.abort();
+    scan = null;
+    render();
+  }
+
   function renderGaps() {
+    if (!lichessAuth()) return renderBookGaps();
+    const sc = gameScan();
+    const r = sc.result;
+    const running = !r || (!r.done && !r.error && !r.aborted);
+    const all = r ? r.gaps : [];
+    const common = all.filter((g) => g.common);
+    const shown = allGaps ? all : common;
+    const list = shown.slice(0, MAX_GAPS);
+    const side = color === 'white' ? 'White' : 'Black';
+
+    const box = h('div.tree.gaps');
+    if (!list.length) {
+      box.append(h('div.tree-empty',
+        h('strong', running ? 'Checking your lines…' : all.length ? 'No common gaps' : 'No gaps found'),
+        h('span', running
+          ? 'Looking up each position where your opponent moves, most frequent first.'
+          : all.length
+            ? `Every reply played in at least ${state.settings.gapShare ?? 5}% of games has an answer. Rarer ones are under "Show rare too".`
+            : 'Every reply in the game data has an answer in your repertoire.')));
+    }
+    for (const g of list) {
+      const where = g.sans.length ? `after ${formatLine(g.sans)} · ` : '';
+      const played = g.share ? `played in ${percent(g.share)} of games here` : 'not in the game data';
+      box.append(h('button.gap', { onclick: () => openGap(g) },
+        h('div.gap-top',
+          h('span.gap-move', moveLabel(g.san, g.sans.length)),
+          g.name ? h('span.gap-name', splitName(g.name).title) : null,
+          g.type === 'unanswered' ? h('span.gap-tag', 'no answer') : null,
+          h('span.gap-weight', {
+            title: g.weight === null ? 'In a line too rare to check' : `You would meet this in about ${percent(g.weight)} of your games as ${side}`,
+          }, g.weight === null ? 'rare' : percent(g.weight))),
+        h('div.gap-line', where + played)));
+    }
+
+    const checked = r ? r.checked : 0;
+    const positions = `${checked} position${checked === 1 ? '' : 's'}`;
+    const status = running
+      ? h('div.scan-status', h('span.scan-dot'), `Checking… ${positions} so far`,
+        h('button.btn.ghost.small', { onclick: () => { sc.controller.abort(); } }, 'Stop'))
+      : r.error
+        ? h('div.scan-status.bad', h('span', `Stopped: ${r.error.message}`), h('button.btn.ghost.small', { onclick: restartScan }, 'Try again'))
+        : r.aborted
+          ? h('div.scan-status', h('span', `Stopped after ${positions}`), h('button.btn.ghost.small', { onclick: restartScan }, 'Continue'))
+          : h('div.scan-status', h('span', `${positions} checked · ${describeExplorer(state.settings)}`));
+
+    const head = h('div.gap-head',
+      h('span', `${shown.length} ${allGaps ? 'gaps' : 'common gaps'}${list.length < shown.length ? `, first ${list.length} shown` : ''}`),
+      all.length > common.length
+        ? h('button.btn.ghost.small', { onclick: () => { allGaps = !allGaps; render(); } }, allGaps ? 'Common only' : 'Show rare too')
+        : null);
+    return [head, status, box];
+  }
+
+  function gapsFootnote() {
+    if (!lichessAuth()) {
+      return h('div.footnote', 'Opponent moves you have no answer to. The count is how many named opening-book lines follow that move: a rough guide, not game statistics. Connect Lichess in Settings to rank gaps by how often they are played.');
+    }
+    const side = color === 'white' ? 'White' : 'Black';
+    return h('div.footnote', `Ranked by how often you would meet each move: the share of your games as ${side} that reach the position, times how often the move is played there. Lines reached in under ${state.settings.gapReach ?? 1}% of your games are not checked.`);
+  }
+
+  function renderBookGaps() {
     const all = gaps();
     const common = all.filter((g) => g.common);
     const list = (allGaps ? all : common).slice(0, MAX_GAPS);
@@ -426,6 +522,7 @@ export function mountRepertoire(root) {
       },
     });
 
+    const prevScroll = lastView === view ? panel.querySelector('.tree')?.scrollTop || 0 : 0;
     panel.replaceChildren(...[
       h('div.rep-head',
         h('div.seg', ['white', 'black'].map((c) =>
@@ -458,12 +555,17 @@ export function mountRepertoire(root) {
       view === 'explore'
         ? exploreFootnote()
         : view === 'gaps'
-        ? h('div.footnote', 'Opponent moves you have no answer to. The count is how many named opening-book lines follow that move: a rough guide to how standard it is, not game statistics.')
+        ? gapsFootnote()
         : h('div.footnote',
           h('div.legend', ['new', 'learn', 'young', 'mature'].map((k) =>
             h('span.legend-item', h(`span.dot-st.st-${k}`), { new: 'New', learn: 'Learning', young: 'Young', mature: 'Mature' }[k]))),
           'The dotted moves are yours, the ones you get quizzed on.'),
     ].filter(Boolean));
+    if (view !== 'moves' && prevScroll) {
+      const list = panel.querySelector('.tree');
+      if (list) list.scrollTop = prevScroll;
+    }
+    lastView = view;
     const act = treeBox.querySelector('.mv.active');
     if (act) act.scrollIntoView({ block: 'nearest' });
   }
@@ -478,10 +580,11 @@ export function mountRepertoire(root) {
   sync();
 
   // Connecting or disconnecting Lichess (e.g. in another tab) changes the data source.
-  const offLichess = onLichessChange(() => { knownFor = null; if (view === 'explore') render(); });
+  const offLichess = onLichessChange(() => { knownFor = null; if (scan) scan.controller.abort(); scan = null; render(); });
 
   return () => {
     offLichess();
+    if (scan) scan.controller.abort();
     document.removeEventListener('keydown', onKey);
     board.destroy();
   };

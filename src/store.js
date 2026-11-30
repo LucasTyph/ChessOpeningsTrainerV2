@@ -16,6 +16,8 @@ export const DEFAULT_SETTINGS = {
   explorerDb: 'lichess', // 'lichess' | 'masters'
   ratings: [1600, 1800, 2000],
   speeds: ['blitz', 'rapid', 'classical'],
+  gapShare: 5, // % of games from which an opponent reply counts as common
+  gapReach: 1, // % of your games below which a line is not checked for gaps
 };
 
 function blank() {

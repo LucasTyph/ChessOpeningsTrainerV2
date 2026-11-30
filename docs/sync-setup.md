@@ -14,21 +14,29 @@ up takes about ten minutes and is done once.
    the `user_state` table and the rule that each account can only see its own
    row.
 
-## 2. Sign-in by email code
+## 2. Sign-in by email
 
 1. **Authentication → Sign In / Providers → Email**: make sure Email is
    enabled. Turn off **Allow new users to sign up**, so nobody else can make
    an account on your project.
 2. **Authentication → Users → Add user → Create new user**: enter your email,
    any password (it is never used) and tick **Auto confirm user**.
-3. **Authentication → Emails → Magic Link** template: the app signs in with a
-   6-digit code, so the email must contain it. Replace the body with, for
-   example:
+3. **Authentication → URL Configuration**: set **Site URL** to
+   `https://lucastyph.github.io/ChessOpeningsTrainerV2/` and add the same
+   address under **Redirect URLs**. The sign-in email's link brings you back
+   there; without this it points to `localhost` and fails.
 
-   ```html
-   <h2>Your sign-in code</h2>
-   <p>{{ .Token }}</p>
-   ```
+Supabase's built-in email sends a **link**, and that is all you need: open it
+on the device you want to sign in on, and the app opens signed in. The email
+template does not need changing (Supabase only allows editing it with your
+own email server).
+
+Optional: with your own email server (**Authentication → Emails → SMTP
+Settings**; free tiers of services such as Resend or Brevo work, on
+Supabase's free plan), you can also add the code to the Magic Link template,
+for example `<p>Or enter this code: {{ .Token }}</p>`. A code is the only way
+to sign in from the downloaded `ChessOpeningsTrainer.html`, which cannot
+receive the link.
 
 ## 3. Connect the app
 
@@ -48,8 +56,11 @@ up takes about ten minutes and is done once.
 
 ## 4. Sign in on each device
 
-**Settings → Sync**: enter your email, press **Send code**, type the code from
-the email. The first sync merges what is on the device with what is in your
+**Settings → Sync**: enter your email and press **Send email**. On that same
+device, open the link in the email: the app opens and signs in. On a phone,
+open the email on the phone; on Android the link opens in the installed app
+(or in Chrome, which shares the sign-in with the app). If the email has a
+code, you can type it in the app instead. The first sync merges what is on the device with what is in your
 account; nothing is replaced. A dot next to the app name shows the state:
 green synced, pulsing blue syncing, hollow offline, red failed.
 
@@ -59,7 +70,11 @@ green synced, pulsing blue syncing, hollow offline, red failed.
   and then keeps it awake; a paused project can be resumed from the
   Supabase dashboard.
 - **Email limits**: Supabase's built-in email sender only allows a few emails
-  per hour. Signing in stays valid for weeks, so this rarely matters.
+  per hour, and only sends to the email addresses of your Supabase account
+  and team, which is fine for personal use. Signing in stays valid for weeks,
+  so this rarely matters.
+- **A link works once**, and expires after an hour. If it fails, the app says
+  so; send a new email from Settings.
 - **Conflicts**: each move, review card and the settings carry the time they
   last changed, and the newest change wins. Deleting a move deletes it on all
   devices, unless another device added moves after it later. This relies on

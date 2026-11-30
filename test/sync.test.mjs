@@ -11,12 +11,18 @@ globalThis.localStorage = {
 globalThis.window ??= globalThis;
 globalThis.addEventListener ??= () => {};
 globalThis.document ??= { addEventListener: () => {}, hidden: false, visibilityState: 'visible' };
+// The app as served from GitHub Pages.
+globalThis.location = {
+  protocol: 'https:', origin: 'https://me.github.io', pathname: '/app/', search: '', hash: '',
+  get href() { return this.origin + this.pathname + this.search + this.hash; },
+};
+globalThis.history = { state: null, replaceState: (_s, _t, url) => { const i = url.indexOf('#'); location.hash = i < 0 ? '' : url.slice(i); } };
 
 // ---------- fake Supabase (auth + one table) ----------
 
 const URL_ = 'https://fake.supabase.test';
 const USER = { id: '11111111-1111-1111-1111-111111111111', email: 'me@example.com', aud: 'authenticated', role: 'authenticated' };
-const server = { row: null, calls: [], beforeUpdate: null, codes: 0 };
+const server = { row: null, calls: [], beforeUpdate: null, codes: 0, redirectTo: null };
 
 function reply(status, body, headers = {}) {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -32,7 +38,7 @@ async function fakeFetch(input, init = {}) {
   const body = init.body ? JSON.parse(init.body) : null;
   server.calls.push(`${method} ${url.pathname}`);
 
-  if (url.pathname === '/auth/v1/otp') { server.codes++; return reply(200, {}); }
+  if (url.pathname === '/auth/v1/otp') { server.codes++; server.redirectTo = url.searchParams.get('redirect_to'); return reply(200, {}); }
   if (url.pathname === '/auth/v1/verify') {
     if (body.token !== '123456') return reply(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
     const now = Math.floor(Date.now() / 1000);
@@ -97,6 +103,7 @@ save();
 
 await sync.sendCode(USER.email);
 assert.equal(server.codes, 1);
+assert.equal(server.redirectTo, 'https://me.github.io/app/', 'the email link comes back to the app');
 await assert.rejects(sync.verifyCode(USER.email, '000000'));
 await sync.verifyCode(USER.email, '123456');
 assert.equal(sync.syncInfo().user, USER.email);
@@ -182,6 +189,34 @@ assert.equal(JSON.stringify(merge(JSON.parse(JSON.stringify(state)), server.row.
 await sync.signOut();
 assert.equal(sync.syncInfo().status, 'signedout');
 assert.ok(state.trees.white.children.length, 'local data stays after signing out');
+
+// ---------- signing in by the email's link ----------
+// The link opens the app with the session after "#"; the client reads it on start.
+const now2 = Math.floor(Date.now() / 1000);
+location.hash = `#access_token=jwt&expires_at=${now2 + 3600}&expires_in=3600&refresh_token=r&token_type=bearer&type=magiclink`;
+const linkMem = {};
+const linkClient = createClient(URL_, 'public-key', {
+  auth: { ...sync.AUTH_OPTIONS, autoRefreshToken: false, storage: { getItem: (k) => linkMem[k] ?? null, setItem: (k, v) => { linkMem[k] = v; }, removeItem: (k) => { delete linkMem[k]; } } },
+  global: { fetch: fakeFetch },
+});
+let linkResult = null;
+await sync.initSync(() => {}, linkClient, { onLink: (r) => { linkResult = r; } });
+assert.equal(linkResult, 'signed-in');
+assert.equal(sync.syncInfo().user, USER.email);
+assert.equal(location.hash, '', 'the tokens are removed from the address');
+await sync.syncNow();
+assert.equal(sync.syncInfo().status, 'idle', sync.syncInfo().error);
+
+// an expired link reports the reason
+location.hash = '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired';
+const badMem = {};
+const badClient = createClient(URL_, 'public-key', {
+  auth: { ...sync.AUTH_OPTIONS, autoRefreshToken: false, storage: { getItem: (k) => badMem[k] ?? null, setItem: (k, v) => { badMem[k] = v; }, removeItem: (k) => { delete badMem[k]; } } },
+  global: { fetch: fakeFetch },
+});
+await sync.initSync(() => {}, badClient, { onLink: (r) => { linkResult = r; } });
+assert.equal(linkResult, 'Email link is invalid or has expired');
+assert.equal(location.hash, '');
 
 console.log('ok — sync');
 process.exit(0);

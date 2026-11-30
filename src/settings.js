@@ -2,7 +2,7 @@
 
 import { state, save, replaceState, exportState, countMoves } from './store.js';
 import { sfx, pieceSound, PIECE_SETS } from './sound.js';
-import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut } from './sync.js';
+import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut, canUseLink } from './sync.js';
 import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
 
@@ -105,13 +105,13 @@ export function mountSettings(root, { go }) {
         const send = async () => {
           if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Enter your email address', 'bad');
           working = true; drawSync();
-          try { await sendCode(email); codeSent = true; toast('Code sent, check your email', 'ok'); }
+          try { await sendCode(email); codeSent = true; toast('Email sent', 'ok'); }
           catch (e) { toast(`Could not send the code: ${e.message}`, 'bad'); }
           working = false; drawSync();
         };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-        rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in code is emailed to you.',
-          h('div.sync-form', input, h('button.btn.small.primary', { onclick: send, disabled: working }, 'Send code'))));
+        rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in email is sent to you.',
+          h('div.sync-form', input, h('button.btn.small.primary', { onclick: send, disabled: working }, 'Send email'))));
       } else {
         const input = h('input.input.code', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: 10 });
         const verify = async () => {
@@ -123,7 +123,9 @@ export function mountSettings(root, { go }) {
           working = false; drawSync();
         };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verify(); });
-        rows.push(row('Enter the code', `Sent to ${email}.`,
+        rows.push(row('Check your email', canUseLink()
+          ? `Sent to ${email}. Open the link in it on this device, and the app opens signed in. If the email shows a code instead, type it here.`
+          : `Sent to ${email}. Type the code from the email. (A link in it only works on the website, not in this downloaded file.)`,
           h('div.sync-form', input,
             h('button.btn.small.primary', { onclick: verify, disabled: working }, 'Sign in'),
             h('button.btn.small.ghost', { onclick: () => { codeSent = false; drawSync(); } }, 'Back'))));

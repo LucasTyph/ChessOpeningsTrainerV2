@@ -38,20 +38,43 @@ export const syncInfo = () => ({ status, user: user?.email || null, lastSynced, 
 export const onSyncChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
 /**
- * Start syncing in the background. `changed` runs when synced data altered
- * what is on screen. Tests pass their own Supabase client.
+ * Sign-in settings. The sign-in email either has a code to type, or only a
+ * link (Supabase's built-in email). The link opens the app with the session
+ * after "#" (the implicit flow), which the client reads on start; that keeps
+ * it apart from the Lichess sign-in, which returns with "?code=".
  */
-export async function initSync(changed, client = null) {
-  sb = client || (syncConfigured
-    ? createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'chess-openings-trainer.auth' },
-    })
-    : null);
+export const AUTH_OPTIONS = {
+  persistSession: true,
+  autoRefreshToken: true,
+  detectSessionInUrl: true,
+  flowType: 'implicit',
+  storageKey: 'chess-openings-trainer.auth',
+};
+
+/** Sign-in links only work when the app is served from a web address. */
+export const canUseLink = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
+
+const linkInAddress = () => typeof location !== 'undefined' && /(^|[#&])(access_token|error_description|error_code)=/.test(location.hash || '');
+
+/**
+ * Start syncing in the background. `changed` runs when synced data altered
+ * what is on screen; `onLink` (optional) gets 'signed-in' or the error text
+ * when the app was opened from a sign-in link. Tests pass their own client.
+ */
+export async function initSync(changed, client = null, { onLink = null } = {}) {
+  const fromLink = linkInAddress();
+  const linkError = fromLink ? new URLSearchParams(location.hash.slice(1)).get('error_description') : null;
+  sb = client || (syncConfigured ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: AUTH_OPTIONS }) : null);
   if (!sb) return;
   onRemoteChange = changed;
   const { data } = await sb.auth.getSession();
   user = data.session?.user || null;
   setStatus(user ? 'idle' : 'signedout');
+  if (fromLink) {
+    // Remove the tokens from the address bar either way.
+    if (linkInAddress()) history.replaceState(null, '', location.pathname + location.search);
+    if (onLink) onLink(user && !linkError ? 'signed-in' : (linkError || 'The sign-in link did not work').replace(/\+/g, ' '));
+  }
   sb.auth.onAuthStateChange((_event, session) => {
     const was = user?.id;
     user = session?.user || null;
@@ -135,8 +158,11 @@ async function run() {
   }
 }
 
+/** Email a sign-in link (and a code, if the email template includes one). */
 export async function sendCode(email) {
-  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  const options = { shouldCreateUser: false };
+  if (canUseLink()) options.emailRedirectTo = location.origin + location.pathname;
+  const { error } = await sb.auth.signInWithOtp({ email, options });
   if (error) throw error;
 }
 

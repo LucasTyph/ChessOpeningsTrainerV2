@@ -75,6 +75,12 @@ initSync(() => {
   // Data from another device arrived: redraw the current screen with it.
   if (!isBusy()) go(active);
   toast('Synced changes from another device');
+}, null, {
+  // Opened from the sign-in email's link.
+  onLink: (result) => {
+    if (result === 'signed-in') toast(`Signed in as ${syncInfo().user}; syncing`, 'ok');
+    else { toast(`Sign-in failed: ${result}. Send a new email from Settings.`, 'bad'); go('settings'); }
+  },
 });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') &&document.querySelector('link[rel=manifest]')) {

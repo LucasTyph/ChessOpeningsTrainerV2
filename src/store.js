@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   speed: 'normal',
   sound: true,
   volume: 0.6,
+  pieceSounds: 'sfx', // 'off' | 'sfx' | 'piano' (see sound.js)
   // game database for Explore and Gaps (when a Lichess account is connected)
   explorerDb: 'lichess', // 'lichess' | 'masters'
   ratings: [1600, 1800, 2000],

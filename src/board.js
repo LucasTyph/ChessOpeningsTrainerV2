@@ -2,6 +2,7 @@
 
 import { Chessground } from 'chessground';
 import { h } from './ui.js';
+import { pieceSound } from './sound.js';
 
 function destsOf(chess) {
   const dests = new Map();
@@ -18,6 +19,7 @@ function destsOf(chess) {
  */
 export function createBoard(el, { onUserMove }) {
   let current = null; // last chess.js position shown
+  let shownFen = null; // its FEN, to hear when a move was played
   let lastOpts = {};
   let flashTimer = 0;
 
@@ -63,6 +65,16 @@ export function createBoard(el, { onUserMove }) {
     show(chess, opts = {}) {
       current = chess;
       lastOpts = opts;
+      // A piece sound when the new position is one move on from the last one shown
+      // (not when going back, jumping to another position, or redrawing).
+      const fen = chess.fen();
+      if (fen !== shownFen) {
+        const last = chess.history({ verbose: true }).at(-1);
+        if (last && shownFen && last.before === shownFen) {
+          pieceSound(/[+#]/.test(last.san) ? 'check' : last.captured ? 'capture' : 'move');
+        }
+        shownFen = fen;
+      }
       const turn = chess.turn() === 'w' ? 'white' : 'black';
       const m = opts.movable || false;
       const canMove = m === 'both' || m === turn;

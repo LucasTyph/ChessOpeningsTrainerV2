@@ -160,7 +160,8 @@ and lists a reply as common from 5% of games; both limits are in Settings.
 | New moves per day | 10 | How many unseen moves are introduced each day |
 | Correct answers to learn a move | 2 | Times a new move must be played right before it is scheduled |
 | Auto-play speed | Normal | How fast the line is played out before your move |
-| Sound effects, volume | On | The right/wrong answer sounds |
+| Sound effects, volume | On | All sounds on or off, and how loud |
+| Piece sounds | Lichess SFX | Sound for each move on the board: Lichess SFX, Lichess Piano or off |
 | Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore and Gaps count |
 | Common replies | 5% | In Gaps, how often a reply must be played to count as common |
 | Lines to check | 1% | Gaps skips lines you reach in less of your games |
@@ -228,7 +229,7 @@ node scripts/build-openings.mjs
 | `src/repertoire.js` | Repertoire editor |
 | `src/pgn.js` | PGN import and export |
 | `src/board.js` | Board wrapper around chessground |
-| `src/sound.js` | Synthesized sound effects |
+| `src/sound.js`, `src/sounds/` | Sound effects: synthesized right/wrong sounds, piece sounds from Lichess |
 | `src/store.js` | Saved state and settings |
 | `src/merge.js` | Change tracking and merging of two copies of the data |
 | `src/sync.js`, `src/sync-config.js` | Sign-in and sync with Supabase |
@@ -246,6 +247,10 @@ node scripts/build-openings.mjs
 - [lichess chess-openings](https://github.com/lichess-org/chess-openings)
   (opening names and lines, CC0)
 - [supabase-js](https://github.com/supabase/supabase-js) (sync client, MIT)
+- Piece sounds (SFX and Piano sets) by [Enigmahack](https://github.com/Enigmahack),
+  from [Lichess](https://github.com/lichess-org/lila), AGPL-3.0-or-later; see
+  [src/sounds/COPYING.md](src/sounds/COPYING.md)
 
 The built HTML file includes chessground, so it is distributed under the terms
-of the GPL-3.0.
+of the GPL-3.0. The piece sounds inside it keep their own AGPL-3.0-or-later
+licence; this repository is their public source.

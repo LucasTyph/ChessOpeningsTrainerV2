@@ -1,6 +1,19 @@
-// The two synthesized sound effects (Web Audio): right and wrong answer. No audio files needed.
+// Sound effects (Web Audio): the synthesized right/wrong answer sounds, and
+// piece sounds for moves from Lichess's free sound sets (see src/sounds/COPYING.md).
 
 import { state } from './store.js';
+import sfxMove from './sounds/sfx/Move.mp3';
+import sfxCapture from './sounds/sfx/Capture.mp3';
+import sfxCheck from './sounds/sfx/Check.mp3';
+import pianoMove from './sounds/piano/Move.mp3';
+import pianoCapture from './sounds/piano/Capture.mp3';
+import pianoCheck from './sounds/piano/Check.mp3';
+
+/** Piece sound sets: name -> { move, capture, check } as MP3 bytes. */
+export const PIECE_SETS = {
+  sfx: { label: 'Lichess SFX', move: sfxMove, capture: sfxCapture, check: sfxCheck },
+  piano: { label: 'Lichess Piano', move: pianoMove, capture: pianoCapture, check: pianoCheck },
+};
 
 let ctx = null;
 let master = null;
@@ -66,6 +79,35 @@ function tone(at, freq, { type = 'sine', gain = 0.1, len = 0.18, to = null } = {
   osc.connect(g).connect(master);
   osc.start(t);
   osc.stop(t + len + 0.03);
+}
+
+const decoded = new Map(); // "set/kind" -> Promise<AudioBuffer>
+
+function buffer(set, kind) {
+  const key = `${set}/${kind}`;
+  if (!decoded.has(key)) {
+    const bytes = PIECE_SETS[set][kind];
+    // decodeAudioData takes (and may detach) its own copy of the bytes.
+    const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    decoded.set(key, new Promise((resolve, reject) => ctx.decodeAudioData(copy, resolve, reject)).catch(() => null));
+  }
+  return decoded.get(key);
+}
+
+/** Play the piece sound for a move: kind is 'move', 'capture' or 'check'. */
+export function pieceSound(kind, set = state.settings.pieceSounds) {
+  if (!PIECE_SETS[set] || !audio()) return;
+  const started = ctx.currentTime;
+  buffer(set, kind).then((buf) => {
+    // A sound that took too long to get ready would arrive late; skip it.
+    if (!buf || ctx.currentTime - started > 0.25) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(master);
+    src.start();
+  });
+  // Get the other sounds of this set ready too, so the next ones play at once.
+  for (const k of ['move', 'capture', 'check']) buffer(set, k);
 }
 
 export const sfx = {

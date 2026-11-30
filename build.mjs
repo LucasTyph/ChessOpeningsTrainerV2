@@ -14,6 +14,7 @@ const result = await build({
   target: 'es2020',
   write: false,
   outdir: 'out',
+  loader: { '.mp3': 'binary' }, // sound files are built into the page
 });
 
 const js = result.outputFiles.find((f) => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');

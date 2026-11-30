@@ -1,7 +1,7 @@
 // Settings and data management.
 
 import { state, save, replaceState, exportState, countMoves } from './store.js';
-import { sfx } from './sound.js';
+import { sfx, pieceSound, PIECE_SETS } from './sound.js';
 import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut } from './sync.js';
 import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
@@ -32,6 +32,21 @@ export function mountSettings(root, { go }) {
   const sound = h('label.switch',
     h('input', { type: 'checkbox', checked: s.sound, onchange: (e) => { set('sound', e.target.checked); sfx.correct(); } }),
     h('span.switch-track'));
+
+  // Piece sounds: picking a set plays a move and a capture with it.
+  const pieces = h('select.input', {
+    onchange: (e) => {
+      set('pieceSounds', e.target.value);
+      if (PIECE_SETS[e.target.value]) {
+        pieceSound('move');
+        setTimeout(() => pieceSound('capture'), 420);
+      }
+    },
+  }, [['off', 'Off'], ...Object.entries(PIECE_SETS).map(([k, v]) => [k, v.label])].map(([v, label]) => {
+    const o = h('option', { value: v }, label);
+    o.selected = (s.pieceSounds || 'off') === v;
+    return o;
+  }));
 
   const volume = h('input.range', {
     type: 'range', min: 0, max: 1, step: 0.05, value: s.volume,
@@ -245,7 +260,8 @@ export function mountSettings(root, { go }) {
     ),
     h('div.card',
       h('div.card-title', 'Sound'),
-      row('Sound effects', null, sound),
+      row('Sound effects', 'Turns all sounds on or off.', sound),
+      row('Piece sounds', 'Played for each move on the board. Sounds from Lichess.', pieces),
       row('Volume', null, volume),
     ),
     syncCard,

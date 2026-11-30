@@ -1,6 +1,6 @@
 # Plan: phone app and synced progress
 
-Status: phases 0 to 2 are built. Sync is switched on once a Supabase project
+Status: phases 0 to 2 are built, and sync is connected to its Supabase project. Sync is switched on once a Supabase project
 exists and its URL and key are in `src/sync-config.js`
 (see [sync-setup.md](sync-setup.md)). App stores (phase 4) are dropped: the
 app is installed from the browser on Android.

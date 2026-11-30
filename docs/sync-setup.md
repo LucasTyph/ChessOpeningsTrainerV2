@@ -59,9 +59,9 @@ receive the link.
 **Settings → Sync**: enter your email and press **Send email**. On that same
 device, open the link in the email: the app opens and signs in. On a phone,
 open the email on the phone; on Android the link opens in the installed app
-(or in Chrome, which shares the sign-in with the app). The website and app
-code, you can type it in the app instead. The first sync merges what is on the device with what is in your
-account; nothing is replaced. A dot next to the app name shows the state:
+(or in Chrome, which shares the sign-in with the app). There is no code to
+type; only the downloaded file asks for one. The first sync merges what is on
+the device with what is in your account; nothing is replaced. A dot next to the app name shows the state:
 green synced, pulsing blue syncing, hollow offline, red failed.
 
 ## Good to know

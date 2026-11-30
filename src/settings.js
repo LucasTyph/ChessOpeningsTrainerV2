@@ -105,14 +105,19 @@ export function mountSettings(root, { go }) {
         if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Enter your email address', 'bad');
         working = true; drawSync();
         try { await sendCode(email); codeSent = true; toast('Email sent', 'ok'); }
-        catch (e) { toast(`Could not send the email: ${e.message}`, 'bad'); }
+        catch (e) {
+          const msg = e.message || '';
+          if (/signups? not allowed|user not found/i.test(msg)) toast('This sync server is private: only accounts its owner added can sign in. See the README to set up your own.', 'bad');
+          else if (/rate limit/i.test(msg)) toast('Too many sign-in emails were sent recently; try again in about an hour.', 'bad');
+          else toast(`Could not send the email: ${msg}`, 'bad');
+        }
         working = false; drawSync();
       };
       const back = () => { codeSent = false; drawSync(); };
       if (!codeSent) {
         const input = h('input.input', { type: 'email', placeholder: 'you@example.com', value: email, autocomplete: 'email', oninput: (e) => { email = e.target.value.trim(); } });
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-        rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in email is sent to you.',
+        rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in email is sent to you. This copy syncs through a private server: only accounts added there can sign in. Everything else works without an account.',
           h('div.sync-form', input, h('button.btn.small.primary', { onclick: send, disabled: working }, 'Send email'))));
       } else if (canUseLink()) {
         // The email has a link that brings you back here signed in; nothing to type.

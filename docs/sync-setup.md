@@ -4,6 +4,13 @@ Sync needs a free [Supabase](https://supabase.com) project. It holds one row
 per account with that account's repertoire, progress and settings. Setting it
 up takes about ten minutes and is done once.
 
+The website at lucastyph.github.io is already connected to its owner's
+private project, which nobody else can sign in to. This guide is for setting
+up sync on **your own copy**: fork the repository, turn on GitHub Pages for
+the fork (Settings → Pages, branch `main`, folder `/`), then follow the steps
+below. Your app's address is then
+`https://<your-github-name>.github.io/<repository-name>/`.
+
 ## 1. Create the project
 
 1. Sign up at supabase.com and create a new project (the free plan is
@@ -21,8 +28,9 @@ up takes about ten minutes and is done once.
    an account on your project.
 2. **Authentication → Users → Add user → Create new user**: enter your email,
    any password (it is never used) and tick **Auto confirm user**.
-3. **Authentication → URL Configuration**: set **Site URL** to
-   `https://lucastyph.github.io/ChessOpeningsTrainerV2/` and add the same
+3. **Authentication → URL Configuration**: set **Site URL** to your app's
+   address (for this repository,
+   `https://lucastyph.github.io/ChessOpeningsTrainerV2/`) and add the same
    address under **Redirect URLs**. The sign-in email's link brings you back
    there; without this it points to `localhost` and fails.
 
@@ -50,9 +58,9 @@ receive the link.
    export const SUPABASE_KEY = 'sb_publishable_...';
    ```
 
-3. Run `npm run build`, then commit and push. These two values are meant to
-   be public; the row-level security rule from step 1 is what protects the
-   data.
+3. Run `npm run build`, then commit and push; GitHub Pages publishes the
+   new build within a few minutes. These two values are meant to be public;
+   the row-level security rule from step 1 is what protects the data.
 
 ## 4. Sign in on each device
 

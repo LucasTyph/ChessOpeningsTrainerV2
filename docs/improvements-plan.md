@@ -1,7 +1,7 @@
 # Plan: repertoire explorer, real gaps, your games, statistics
 
-Status: 1 to 3 are built (Explore tab; Lichess connection, game data and
-cache; gaps ranked from game data). 4 and 5 are not started. Every part must work on the computer and on the phone
+Status: 1 to 4 are built (Explore tab; Lichess connection, game data and
+cache; gaps ranked from game data; Your games). 5 is not started. Every part must work on the computer and on the phone
 (installed app), and in the downloaded single file where possible; see the
 checklist at the end.
 
@@ -111,8 +111,8 @@ you forgot it, and where opponents went somewhere you have not prepared.
 - Lichess: the public games API, no token needed. Checked on 30 Nov 2026:
   it answers requests from any website.
 - Chess.com: the public API gives a list of monthly archives with each
-  game's PGN. In the check on 30 Nov 2026 it refused requests from the test
-  browser (a bot check). That browser was not on your network, so this has
+  game's PGN. In the first check on 30 Nov 2026 it refused requests from the
+  test browser (a bot check); a later check the same day worked. That browser was not on your network, so this has
   to be checked from your own computer and phone. If it is blocked there too,
   two fallbacks: import a PGN file downloaded from chess.com (Import games
   accepts files), or a small Supabase function that fetches the games on the

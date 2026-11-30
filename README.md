@@ -52,6 +52,28 @@ screen starts one on its own.
 The name of the opening you are in (for example "C50 Italian Game") is shown
 during training and in the editor.
 
+## Your games
+
+**Your games** (linked at the bottom of the Train screen) compares your
+recent games with your repertoire. Enter your Lichess and/or Chess.com
+username once; each check fetches only the games played since the last one.
+If Chess.com does not answer (it sometimes blocks requests from web pages),
+download your games there as a PGN file and use **PGN file** instead.
+
+It shows how often you kept to your preparation and how many of your moves
+came from it on average, plus three lists, each sorted by number of games:
+
+- **Forgot**: you played something other than your prepared move. The board
+  shows your preparation in green and what you played in red. **Review now**
+  puts that move into today's training.
+- **Surprises**: opponent moves that are not in your repertoire. **Add an
+  answer** opens the position in the Repertoire screen.
+- **No answer**: opponent moves you added but never answered. **Add** puts
+  the move you played in as your answer.
+
+In the Gaps tab, gaps that came up in your games are marked "met 3×" and
+listed first. The games are kept on the device; the usernames sync.
+
 ## Building a repertoire
 
 The **Repertoire** tab keeps a separate move tree for White and for Black.
@@ -123,6 +145,8 @@ and lists a reply as common from 5% of games; both limits are in Settings.
 | Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore and Gaps count |
 | Common replies | 5% | In Gaps, how often a reply must be played to count as common |
 | Lines to check | 1% | Gaps skips lines you reach in less of your games |
+| Lichess / Chess.com username | none | Whose games Your games checks |
+| Games to check | 100 | How many recent games per site |
 
 ## Your data
 
@@ -158,7 +182,7 @@ npm run build
 `npm run build` writes `index.html` (the installable app, with
 `manifest.webmanifest` and the offline cache `sw.js`) and
 `ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
-checks the PGN, scheduling, opening book, gap, merge, sync, Lichess and gap-ranking
+checks the PGN, scheduling, opening book, gap, merge, sync, Lichess, gap-ranking and games
 logic; the sync and Lichess tests run against fake servers.
 
 To try the installable version locally, run `node scripts/serve.mjs` and open
@@ -179,6 +203,7 @@ node scripts/build-openings.mjs
 | `src/openings.js`, `src/openings-data.js` | Opening book: names and known continuations |
 | `src/gaps.js`, `src/gapscan.js` | Coverage gaps from the opening book, and ranked from game data |
 | `src/explore.js` | Known moves for a position (Explore tab) |
+| `src/games.js`, `src/yourgames.js` | Fetching your games and comparing them with the repertoire; the Your games screen |
 | `src/lichess.js` | Lichess connection and opening explorer, with its cache |
 | `src/repertoire.js` | Repertoire editor |
 | `src/pgn.js` | PGN import and export |

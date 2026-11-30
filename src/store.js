@@ -18,6 +18,10 @@ export const DEFAULT_SETTINGS = {
   speeds: ['blitz', 'rapid', 'classical'],
   gapShare: 5, // % of games from which an opponent reply counts as common
   gapReach: 1, // % of your games below which a line is not checked for gaps
+  // your games, compared with the repertoire
+  lichessUser: '',
+  chesscomUser: '',
+  gamesToCheck: 100,
 };
 
 function blank() {

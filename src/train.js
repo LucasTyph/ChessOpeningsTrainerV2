@@ -113,7 +113,9 @@ export function mountTrain(root, { go }) {
 
     const w = countMoves(state.trees.white);
     const b = countMoves(state.trees.black);
-    panel.append(h('div.spacer'), h('div.footnote',
+    panel.append(h('div.spacer'),
+      h('button.btn.ghost.small.games-link', { onclick: () => go('games') }, 'Your games: how your preparation held up →'),
+      h('div.footnote',
       h('span', `${plural(t.total, 'move')} to know`),
       h('span.dot', '·'),
       h('span', `${t.unseenTotal} not started`),

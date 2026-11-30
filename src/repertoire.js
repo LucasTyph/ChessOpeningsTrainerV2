@@ -10,6 +10,7 @@ import { importPgn, exportPgn, parseMoveText, addMoves } from './pgn.js';
 import { knownMoves, exploreRows, compact } from './explore.js';
 import { lichessAuth, describeExplorer, onLichessChange, explore } from './lichess.js';
 import { scanGaps, percent } from './gapscan.js';
+import { metInGames, getGamesVersion } from './games.js';
 import { createBoard } from './board.js';
 import { h, modal, confirmDialog, toast, download, pickFiles, formatLine } from './ui.js';
 
@@ -19,8 +20,18 @@ const canHover = () => window.matchMedia?.('(hover: hover)').matches;
 
 let rememberedColor = 'white';
 let rememberedView = 'moves';
+let pendingOpen = null; // a position to show when the screen opens (from Your games)
+
+/** Show a position in the repertoire: { color, sans, san?, type? } like a gap. */
+export function openInRepertoire(request, go) {
+  pendingOpen = request;
+  go('repertoire');
+}
 
 export function mountRepertoire(root) {
+  const request = pendingOpen;
+  pendingOpen = null;
+  if (request) rememberedColor = request.color;
   let color = rememberedColor;
   let path = []; // nodes from the root to the selected move
   let view = rememberedView; // 'moves' | 'explore' | 'gaps'
@@ -33,6 +44,18 @@ export function mountRepertoire(root) {
   let gapCache = null; // { key, gaps }
   let scan = null; // game-data gap scan: { key, result, controller }
   let lastView = null; // view drawn last, to keep the list's scroll position
+  let metCache = null; // { key, met }
+
+  /** Gap -> number of your games it came up in. */
+  function met() {
+    const key = `${color}|${getTreeVersion()}|${getGamesVersion()}`;
+    if (!metCache || metCache.key !== key) metCache = { key, met: metInGames(color, state.trees) };
+    return metCache.met;
+  }
+  const metCount = (g) => met().get(`${g.sans.join(' ')}|${g.san}`) || 0;
+  /** Gaps met in your games first (most often first), otherwise as they were. */
+  const metFirst = (gaps) => gaps.map((g, i) => [g, i]).sort((a, b) => metCount(b[0]) - metCount(a[0]) || a[1] - b[1]).map(([g]) => g);
+  const metTag = (g) => { const n = metCount(g); return n ? h('span.gap-met', { title: `Came up in ${n} of your games` }, `met ${n}×`) : null; };
 
   const boardEl = h('div.board');
   const panel = h('div.panel.rep');
@@ -283,7 +306,7 @@ export function mountRepertoire(root) {
     const all = r ? r.gaps : [];
     const common = all.filter((g) => g.common);
     const shown = allGaps ? all : common;
-    const list = shown.slice(0, MAX_GAPS);
+    const list = metFirst(shown).slice(0, MAX_GAPS);
     const side = color === 'white' ? 'White' : 'Black';
 
     const box = h('div.tree.gaps');
@@ -303,6 +326,7 @@ export function mountRepertoire(root) {
         h('div.gap-top',
           h('span.gap-move', moveLabel(g.san, g.sans.length)),
           g.name ? h('span.gap-name', splitName(g.name).title) : null,
+          metTag(g),
           g.type === 'unanswered' ? h('span.gap-tag', 'no answer') : null,
           h('span.gap-weight', {
             title: g.weight === null ? 'In a line too rare to check' : `You would meet this in about ${percent(g.weight)} of your games as ${side}`,
@@ -340,7 +364,7 @@ export function mountRepertoire(root) {
   function renderBookGaps() {
     const all = gaps();
     const common = all.filter((g) => g.common);
-    const list = (allGaps ? all : common).slice(0, MAX_GAPS);
+    const list = metFirst(allGaps ? all : common).slice(0, MAX_GAPS);
     const box = h('div.tree.gaps');
     if (!list.length) {
       box.append(h('div.tree-empty',
@@ -354,6 +378,7 @@ export function mountRepertoire(root) {
         h('div.gap-top',
           h('span.gap-move', moveLabel(g.san, g.sans.length)),
           g.name ? h('span.gap-name', splitName(g.name).title) : null,
+          metTag(g),
           g.type === 'unanswered' ? h('span.gap-tag', 'no answer') : h('span.gap-share', `${g.lines} ${g.lines === 1 ? 'line' : 'lines'}`)),
         g.sans.length ? h('div.gap-line', `after ${formatLine(g.sans)}`) : null));
     }
@@ -577,7 +602,19 @@ export function mountRepertoire(root) {
   };
   document.addEventListener('keydown', onKey);
 
-  sync();
+  if (request) {
+    // Walk to the position by its moves; stop where the tree ends.
+    const nodes = [];
+    let node = tree();
+    for (const san of request.sans) {
+      const next = node.children.find((c) => c.san === san);
+      if (!next) break;
+      nodes.push(next);
+      node = next;
+    }
+    if (request.san && nodes.length === request.sans.length) openGap({ type: request.type || 'missing', nodes, sans: request.sans, san: request.san });
+    else goTo(nodes);
+  } else sync();
 
   // Connecting or disconnecting Lichess (e.g. in another tab) changes the data source.
   const offLichess = onLichessChange(() => { knownFor = null; if (scan) scan.controller.abort(); scan = null; render(); });

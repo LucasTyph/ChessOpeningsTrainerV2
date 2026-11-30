@@ -6,7 +6,7 @@ import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, 
 import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
 
-export function mountSettings(root) {
+export function mountSettings(root, { go }) {
   const s = state.settings;
   const set = (key, value) => { s[key] = value; save(); };
 
@@ -217,6 +217,21 @@ export function mountSettings(root) {
   drawDb();
   const offLichess = onLichessChange(drawDb);
 
+  // ---------- your games ----------
+
+  const text = (key, placeholder) => h('input.input.name', {
+    type: 'text', placeholder, value: s[key] || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+    onchange: (e) => set(key, e.target.value.trim()),
+  });
+  const gamesCard = h('div.card',
+    h('div.card-title', 'Your games'),
+    row('Lichess username', 'Your recent games there are compared with your repertoire.', text('lichessUser', 'username')),
+    row('Chess.com username', 'If Chess.com does not answer, download your games as a PGN file there and read it in Your games.', text('chesscomUser', 'username')),
+    row('Games to check', 'How many recent games per site.', number('gamesToCheck', 10, 300)),
+    row('Your games', 'Where you left your preparation, and what opponents played that you have no answer for.',
+      h('button.btn.small', { onclick: () => go('games') }, 'Open')),
+  );
+
   const stamp = new Date().toISOString().slice(0, 10);
   const moves = countMoves(state.trees.white) + countMoves(state.trees.black);
 
@@ -235,6 +250,7 @@ export function mountSettings(root) {
     ),
     syncCard,
     dbCard,
+    gamesCard,
     h('div.card',
       h('div.card-title', 'Data'),
       row('Backup', `Everything (${moves} moves, progress, settings) is kept in this browser${syncInfo().user ? ' and synced to your account' : ''}. A backup file is a copy you control.`,

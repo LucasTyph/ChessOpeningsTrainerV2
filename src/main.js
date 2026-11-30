@@ -7,6 +7,7 @@ import { save, isBusy } from './store.js';
 import { mountTrain } from './train.js';
 import { mountRepertoire } from './repertoire.js';
 import { mountSettings } from './settings.js';
+import { mountGames } from './yourgames.js';
 import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
 import { finishLichessLogin, lichessAuth } from './lichess.js';
 
@@ -14,6 +15,7 @@ const VIEWS = {
   train: { label: 'Train', mount: mountTrain },
   repertoire: { label: 'Repertoire', mount: mountRepertoire },
   settings: { label: 'Settings', mount: mountSettings },
+  games: { label: 'Your games', mount: mountGames, under: 'train' }, // opened from Train, not in the bar
 };
 
 const main = h('main');
@@ -27,8 +29,9 @@ function go(name) {
   active = name;
   main.replaceChildren();
   main.scrollTop = 0;
-  nav.replaceChildren(...Object.entries(VIEWS).map(([key, v]) =>
-    h(`button.nav-btn${key === name ? '.on' : ''}`, { onclick: () => go(key) }, v.label)));
+  const current = VIEWS[name].under || name;
+  nav.replaceChildren(...Object.entries(VIEWS).filter(([, v]) => !v.under).map(([key, v]) =>
+    h(`button.nav-btn${key === current ? '.on' : ''}`, { onclick: () => go(key) }, v.label)));
   cleanup = VIEWS[name].mount(main, { go });
 }
 

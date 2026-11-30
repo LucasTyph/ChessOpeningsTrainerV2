@@ -1,7 +1,7 @@
 // Training view: today's overview and the review session itself.
 
 import { Chess } from 'chess.js';
-import { state, save, countMoves, touchTrees } from './store.js';
+import { state, save, countMoves, touchTrees, setBusy } from './store.js';
 import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from './srs.js';
 import { lookup, nameForLine, splitName } from './openings.js';
 import { createBoard } from './board.js';
@@ -50,6 +50,7 @@ export function mountTrain(root, { go }) {
     token++;
     session = null;
     cur = null;
+    setBusy(false);
     board.setSpeed(180);
     board.arrows([]);
     board.show(new Chess(), { orientation: 'white', movable: false });
@@ -139,6 +140,7 @@ export function mountTrain(root, { go }) {
     const queue = buildQueue();
     if (!queue.length) return showHome();
     session = { queue, initial: queue.length, finished: 0, answered: 0, correct: 0 };
+    setBusy(true);
     next();
   }
 
@@ -328,6 +330,7 @@ export function mountTrain(root, { go }) {
 
   function startLineOnly() {
     session = { queue: [], initial: 0, finished: 0, answered: 0, correct: 0 };
+    setBusy(true);
     next();
   }
 
@@ -475,6 +478,7 @@ export function mountTrain(root, { go }) {
 
   return () => {
     token++;
+    setBusy(false);
     document.removeEventListener('keydown', onKey);
     board.destroy();
   };

@@ -6,9 +6,10 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/logic.test.mjs"
+    "test": "node test/logic.test.mjs && node test/merge.test.mjs && node test/sync.test.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1"
   },

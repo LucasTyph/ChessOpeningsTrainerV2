@@ -2,6 +2,7 @@
 
 import { state, save, replaceState, exportState, countMoves } from './store.js';
 import { sfx } from './sound.js';
+import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut } from './sync.js';
 import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
 
 export function mountSettings(root) {
@@ -54,7 +55,7 @@ export function mountSettings(root) {
 
   async function resetProgress() {
     const ok = await confirmDialog('Reset progress',
-      'All review history is cleared and every move becomes new again. Your repertoire itself is kept.', { ok: 'Reset', danger: true });
+      `All review history is cleared and every move becomes new again${syncInfo().user ? ', on every synced device' : ''}. Your repertoire itself is kept.`, { ok: 'Reset', danger: true });
     if (!ok) return;
     state.srs = {};
     state.daily = { day: 0, newCount: 0, extra: 0 };
@@ -64,11 +65,73 @@ export function mountSettings(root) {
 
   async function eraseAll() {
     const ok = await confirmDialog('Erase everything',
-      'Both repertoires and all progress are deleted. This cannot be undone — export a backup first if unsure.', { ok: 'Erase', danger: true });
+      `Both repertoires and all progress are deleted${syncInfo().user ? ' on every synced device' : ''}. This cannot be undone — export a backup first if unsure.`, { ok: 'Erase', danger: true });
     if (!ok) return;
     replaceState({ settings: state.settings });
     toast('Everything erased', 'ok');
   }
+
+  // ---------- sync ----------
+
+  const syncCard = h('div.card');
+  let email = '';
+  let codeSent = false;
+  let working = false;
+
+  function drawSync() {
+    const info = syncInfo();
+    const rows = [h('div.card-title', 'Sync')];
+    if (!syncConfigured) {
+      rows.push(row('Not set up', 'This copy of the app was built without a sync server, so everything stays on this device.', null));
+    } else if (!info.user) {
+      if (!codeSent) {
+        const input = h('input.input', { type: 'email', placeholder: 'you@example.com', value: email, autocomplete: 'email', oninput: (e) => { email = e.target.value.trim(); } });
+        const send = async () => {
+          if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Enter your email address', 'bad');
+          working = true; drawSync();
+          try { await sendCode(email); codeSent = true; toast('Code sent, check your email', 'ok'); }
+          catch (e) { toast(`Could not send the code: ${e.message}`, 'bad'); }
+          working = false; drawSync();
+        };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+        rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in code is emailed to you.',
+          h('div.sync-form', input, h('button.btn.small.primary', { onclick: send, disabled: working }, 'Send code'))));
+      } else {
+        const input = h('input.input.code', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: 10 });
+        const verify = async () => {
+          const code = input.value.replace(/\D/g, '');
+          if (code.length < 6) return toast('Enter the code from the email', 'bad');
+          working = true; drawSync();
+          try { await verifyCode(email, code); codeSent = false; toast('Signed in', 'ok'); }
+          catch (e) { toast(`Sign-in failed: ${e.message}`, 'bad'); }
+          working = false; drawSync();
+        };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verify(); });
+        rows.push(row('Enter the code', `Sent to ${email}.`,
+          h('div.sync-form', input,
+            h('button.btn.small.primary', { onclick: verify, disabled: working }, 'Sign in'),
+            h('button.btn.small.ghost', { onclick: () => { codeSent = false; drawSync(); } }, 'Back'))));
+        setTimeout(() => input.focus(), 0);
+      }
+    } else {
+      const when = info.lastSynced ? new Date(info.lastSynced).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
+      const line = { idle: `Last synced ${when}`, syncing: 'Syncing…', offline: `Offline, last synced ${when}`, error: `Sync failed: ${info.error}` }[info.status] || '';
+      rows.push(
+        row(`Signed in as ${info.user}`, line,
+          h('div.btn-row',
+            h('button.btn.small', { onclick: () => syncNow(), disabled: info.status === 'syncing' }, 'Sync now'),
+            h('button.btn.small.ghost', {
+              onclick: async () => {
+                const ok = await confirmDialog('Sign out', 'Your data stays on this device. It stops syncing until you sign in again.', { ok: 'Sign out' });
+                if (ok) await signOut();
+              },
+            }, 'Sign out'))),
+      );
+    }
+    syncCard.replaceChildren(...rows);
+  }
+  drawSync();
+  const offSync = onSyncChange(drawSync);
 
   const stamp = new Date().toISOString().slice(0, 10);
   const moves = countMoves(state.trees.white) + countMoves(state.trees.black);
@@ -86,9 +149,10 @@ export function mountSettings(root) {
       row('Sound effects', null, sound),
       row('Volume', null, volume),
     ),
+    syncCard,
     h('div.card',
       h('div.card-title', 'Data'),
-      row('Backup', `Everything (${moves} moves, progress, settings) lives in this browser. Save a backup file now and then.`,
+      row('Backup', `Everything (${moves} moves, progress, settings) is kept in this browser${syncInfo().user ? ' and synced to your account' : ''}. A backup file is a copy you control.`,
         h('div.btn-row',
           h('button.btn.small', { onclick: () => download(`chess-trainer-backup-${stamp}.json`, exportState(), 'application/json') }, 'Export backup'),
           h('button.btn.small', { onclick: importBackup }, 'Restore…'))),
@@ -99,5 +163,5 @@ export function mountSettings(root) {
     ),
   ));
 
-  return () => {};
+  return () => offSync();
 }

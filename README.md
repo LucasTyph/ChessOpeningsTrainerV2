@@ -8,13 +8,18 @@ with no install, no account and no server.
 
 Open it online: <https://lucastyph.github.io/ChessOpeningsTrainerV2/>
 
+**On a phone** (Android, Chrome): open that address, then use the menu's
+**Add to home screen** / **Install app**. It then opens like an app, full
+screen, and works offline.
+
 Or run it from your own computer:
 
 1. Download [`ChessOpeningsTrainer.html`](ChessOpeningsTrainer.html).
 2. Double-click it.
 
-The online version and a downloaded copy keep separate progress. Use the backup
-export and restore in Settings to move data between them.
+The online version and a downloaded copy keep separate progress. Sign in to
+sync (see below), or use the backup export and restore in Settings to move
+data between them.
 
 On first launch, add some lines in the **Repertoire** tab (or press
 **Try a sample repertoire**), then go to **Train**.
@@ -90,6 +95,18 @@ clearing the browser's site data removes them.
 Use **Settings → Export backup** to save everything to a `.json` file, and
 **Restore…** to load it again, for example when moving to another computer.
 
+### Sync between devices
+
+Optionally, sign in under **Settings → Sync** with an emailed code to keep
+the repertoire and progress the same on every device. The app still works
+offline: each device keeps its full copy and syncs when it is online, after
+a training session and shortly after edits. Changes from different devices
+are merged move by move, the most recent change winning.
+
+Sync uses a Supabase project you set up yourself; see
+[docs/sync-setup.md](docs/sync-setup.md). Without it, the Sync section says
+it is not set up and everything stays on the device.
+
 ## Development
 
 The app is plain JavaScript, bundled with esbuild into a single file.
@@ -100,8 +117,15 @@ npm test
 npm run build
 ```
 
-`npm run build` writes `ChessOpeningsTrainer.html`. `npm test` checks the PGN,
-scheduling, opening book and gap logic.
+`npm run build` writes `index.html` (the installable app, with
+`manifest.webmanifest` and the offline cache `sw.js`) and
+`ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
+checks the PGN, scheduling, opening book, gap, merge and sync logic; the sync
+test runs the real Supabase client against a fake server.
+
+To try the installable version locally, run `node scripts/serve.mjs` and open
+<http://localhost:8080/>. The icons in `icons/` are drawn by
+`scripts/make-icons.ps1` (Windows).
 
 The opening book in `src/openings-data.js` is generated and committed. To
 refresh it from the lichess list (needs internet):
@@ -121,8 +145,12 @@ node scripts/build-openings.mjs
 | `src/board.js` | Board wrapper around chessground |
 | `src/sound.js` | Synthesized sound effects |
 | `src/store.js` | Saved state and settings |
+| `src/merge.js` | Change tracking and merging of two copies of the data |
+| `src/sync.js`, `src/sync-config.js` | Sign-in and sync with Supabase |
+| `supabase/schema.sql` | Database table and access rule for sync |
 | `src/settings.js`, `src/ui.js`, `src/style.css` | Settings screen, UI helpers, styles |
 | `build.mjs` | Build script |
+| `scripts/serve.mjs` | Local web server for testing |
 | `scripts/build-openings.mjs` | Regenerates the opening book data |
 
 ## Credits and license
@@ -132,6 +160,7 @@ node scripts/build-openings.mjs
 - [chess.js](https://github.com/jhlywa/chess.js) (move rules, BSD-2-Clause)
 - [lichess chess-openings](https://github.com/lichess-org/chess-openings)
   (opening names and lines, CC0)
+- [supabase-js](https://github.com/supabase/supabase-js) (sync client, MIT)
 
 The built HTML file includes chessground, so it is distributed under the terms
 of the GPL-3.0.

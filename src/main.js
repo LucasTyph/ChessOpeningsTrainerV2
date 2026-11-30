@@ -3,10 +3,11 @@ import 'chessground/assets/chessground.cburnett.css';
 import './style.css';
 
 import { h, toast } from './ui.js';
-import { save } from './store.js';
+import { save, isBusy } from './store.js';
 import { mountTrain } from './train.js';
 import { mountRepertoire } from './repertoire.js';
 import { mountSettings } from './settings.js';
+import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
 
 const VIEWS = {
   train: { label: 'Train', mount: mountTrain },
@@ -16,6 +17,7 @@ const VIEWS = {
 
 const main = h('main');
 const nav = h('nav');
+const syncDot = h('button.sync-dot', { onclick: () => go('settings'), hidden: !syncConfigured });
 let cleanup = null;
 let active = null;
 
@@ -23,14 +25,28 @@ function go(name) {
   if (cleanup) cleanup();
   active = name;
   main.replaceChildren();
+  main.scrollTop = 0;
   nav.replaceChildren(...Object.entries(VIEWS).map(([key, v]) =>
     h(`button.nav-btn${key === name ? '.on' : ''}`, { onclick: () => go(key) }, v.label)));
   cleanup = VIEWS[name].mount(main, { go });
 }
 
+function drawSyncDot() {
+  const { status, user, error } = syncInfo();
+  syncDot.className = `sync-dot ${status}`;
+  syncDot.title = {
+    signedout: 'Not syncing: sign in under Settings',
+    idle: `Synced (${user})`,
+    syncing: 'Syncing…',
+    offline: 'Offline: changes will sync later',
+    error: `Sync failed: ${error}`,
+  }[status] || '';
+  syncDot.setAttribute('aria-label', syncDot.title);
+}
+
 document.body.append(
   h('header',
-    h('div.brand', h('span.brand-mark', '♞'), h('span', 'Openings Trainer')),
+    h('div.brand', h('span.brand-mark', '♞'), h('span', 'Openings Trainer'), syncDot),
     nav,
   ),
   main,
@@ -39,3 +55,15 @@ document.body.append(
 go('train');
 
 if (!save()) toast('This browser is blocking storage — progress will not be kept after you close the page', 'bad');
+
+drawSyncDot();
+onSyncChange(drawSyncDot);
+initSync(() => {
+  // Data from another device arrived: redraw the current screen with it.
+  if (!isBusy()) go(active);
+  toast('Synced changes from another device');
+});
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') &&document.querySelector('link[rel=manifest]')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

@@ -1,7 +1,7 @@
 # Plan: repertoire explorer, real gaps, your games, statistics
 
-Status: 1 to 4 are built (Explore tab; Lichess connection, game data and
-cache; gaps ranked from game data; Your games). 5 is not started. Every part must work on the computer and on the phone
+Status: all five are built (Explore tab; Lichess connection, game data and
+cache; gaps ranked from game data; Your games; Stats). Every part must work on the computer and on the phone
 (installed app), and in the downloaded single file where possible; see the
 checklist at the end.
 

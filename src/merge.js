@@ -129,7 +129,25 @@ export function merge(local, remote) {
     trees, srs, settings, daily,
     lastLine: local.lastLine || '',
     meta,
+    history: mergeHistory(local.history, remote.history),
   };
+}
+
+/**
+ * Answer counts per day and device. Each device only ever raises its own
+ * counters, so the larger value of each is the newer one; devices are kept
+ * apart and added up when shown.
+ */
+export function mergeHistory(a = {}, b = {}) {
+  const out = clone(a || {});
+  for (const [day, devices] of Object.entries(b || {})) {
+    const into = (out[day] ||= {});
+    for (const [device, counts] of Object.entries(devices || {})) {
+      const mine = (into[device] ||= {});
+      for (const [k, v] of Object.entries(counts || {})) mine[k] = Math.max(mine[k] || 0, Number(v) || 0);
+    }
+  }
+  return out;
 }
 
 function metaOf(s) {

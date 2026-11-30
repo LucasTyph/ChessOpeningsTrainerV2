@@ -1,7 +1,7 @@
 // Training view: today's overview and the review session itself.
 
 import { Chess } from 'chess.js';
-import { state, save, countMoves, touchTrees, setBusy } from './store.js';
+import { state, save, countMoves, touchTrees, setBusy, recordAnswer } from './store.js';
 import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from './srs.js';
 import { lookup, nameForLine, splitName } from './openings.js';
 import { createBoard } from './board.js';
@@ -249,6 +249,7 @@ export function mountTrain(root, { go }) {
 
     if (cur.mode === 'intro') {
       introduce(card);
+      recordAnswer('n');
       requeue(card, 3);
       cur.status = { kind: 'new', text: 'Got it — you will be asked again in a moment' };
     } else {
@@ -259,6 +260,7 @@ export function mountTrain(root, { go }) {
         board.flash(mv.to, 'correct');
         sfx.correct();
       }
+      recordAnswer(`${cardKind(card) === 'review' ? 'r' : 'l'}${clean ? 'r' : 'w'}`);
       const res = grade(card, clean);
       if (res.again) {
         requeue(card, 3 + (state.srs[card.key].streak || 0) * 2);

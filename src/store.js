@@ -33,6 +33,9 @@ function blank() {
     daily: { day: 0, newCount: 0, extra: 0 },
     lastLine: '', // the full line played most recently, so the next one differs
     meta: { t: {}, dead: {} }, // change times, for syncing (see merge.js)
+    // answers per day, per device: { [day]: { [device]: { n, lr, lw, rr, rw } } }
+    // n new moves learned; lr/lw learning answers right/wrong first time; rr/rw reviews
+    history: {},
   };
 }
 
@@ -50,6 +53,7 @@ function normalize(data) {
     lastLine: typeof data.lastLine === 'string' ? data.lastLine : '',
     // Version 1 data has no change times; its items count as "changed at time 0".
     meta: { t: obj(data.meta?.t), dead: obj(data.meta?.dead) },
+    history: obj(data.history),
   };
 }
 
@@ -130,6 +134,37 @@ export function today() {
   const now = new Date();
   const local = now.getTime() - now.getTimezoneOffset() * 60000;
   return Math.floor((local - ROLLOVER_HOURS * 3600000) / DAY_MS);
+}
+
+/** A Date in the middle of the given day number, for showing it. */
+export function dayToDate(day) {
+  const offset = new Date().getTimezoneOffset() * 60000;
+  return new Date(day * DAY_MS + 12 * 3600000 + offset);
+}
+
+const HISTORY_DAYS = 400;
+let deviceId = null;
+
+/** A random id for this browser, so each device counts its own answers. */
+export function getDeviceId() {
+  if (deviceId) return deviceId;
+  const key = 'chess-openings-trainer.device';
+  try { deviceId = localStorage.getItem(key); } catch { /* ignore */ }
+  if (!deviceId) {
+    deviceId = Math.random().toString(36).slice(2, 10);
+    try { localStorage.setItem(key, deviceId); } catch { /* ignore */ }
+  }
+  return deviceId;
+}
+
+/** Count an answer for today's statistics: kind is 'n', 'lr', 'lw', 'rr' or 'rw'. */
+export function recordAnswer(kind) {
+  const t = today();
+  const h = state.history;
+  const day = (h[t] ||= {});
+  const mine = (day[getDeviceId()] ||= { n: 0, lr: 0, lw: 0, rr: 0, rw: 0 });
+  mine[kind] = (mine[kind] || 0) + 1;
+  for (const d of Object.keys(h)) if (Number(d) < t - HISTORY_DAYS) delete h[d];
 }
 
 export function daily() {

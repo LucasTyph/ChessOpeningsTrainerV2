@@ -482,3 +482,67 @@ button { -webkit-tap-highlight-color: transparent; }
 .panel.games .stat { padding: 10px 6px 8px; }
 .panel.games .stat-n { font-size: 22px; }
 .panel.games h2 { font-size: 19px; }
+
+/* stats */
+.stats-page { max-width: 760px; }
+.stats.kpis { grid-template-columns: repeat(4, 1fr); margin: 0; }
+.stats.kpis .stat-n { font-variant-numeric: normal; }
+.stats-empty { margin: -4px 0; }
+.chart-card { padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.chart-head h3 { margin: 0 0 2px; font-size: 15px; }
+.chart-body { min-height: 40px; }
+.chart { display: block; overflow: visible; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .axis { stroke: #3a404c; stroke-width: 1; }
+.chart .tick { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.chart .end-label, .chart .value-label { fill: var(--text); font-size: 12px; font-weight: 600; }
+.chart .series-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--surface); stroke-width: 2; }
+.chart .crosshair { stroke: var(--muted); stroke-width: 1; }
+.chart .bar { transition: opacity .12s; }
+.chart .hit { cursor: crosshair; }
+.chart-legend { margin: 0 0 6px; font-size: 12.5px; flex-wrap: wrap; }
+.line-key { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: 4px; margin-right: 6px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.viz-tip {
+  position: fixed; z-index: 300; pointer-events: none; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 10px; font-size: 12.5px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); max-width: 260px;
+}
+.viz-tip[hidden] { display: none; }
+.viz-tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.viz-tip-row strong { font-weight: 600; color: var(--text); }
+.viz-tip-row span:not(.viz-key) { color: var(--muted); }
+.viz-key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+.cal-wrap { display: flex; flex-direction: column; gap: 4px; max-width: 620px; }
+.cal-months { display: grid; grid-template-columns: repeat(26, 1fr); gap: 2px; font-size: 11px; color: var(--muted); height: 15px; }
+.cal-months span { white-space: nowrap; overflow: visible; }
+.cal { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-template-columns: repeat(26, 1fr); gap: 2px; }
+.cal-cell { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); }
+.cal-cell.future { background: transparent; }
+.cal .cal-cell:not(.future):hover { outline: 1px solid var(--text); outline-offset: -1px; }
+.cal-legend { display: flex; align-items: center; gap: 3px; justify-content: flex-end; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.cal-legend .cal-cell { width: 11px; }
+.cal-legend span:first-child { margin-right: 4px; }
+.cal-legend span:last-child { margin-left: 4px; }
+.prog-row { display: flex; flex-direction: column; gap: 6px; }
+.prog-name { font-size: 13.5px; font-weight: 500; display: flex; align-items: center; gap: 7px; }
+.seg-bar { display: flex; gap: 2px; height: 28px; }
+.seg-part {
+  display: flex; align-items: center; padding-left: 8px; border-radius: 4px; min-width: 3px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; overflow: visible; cursor: default;
+}
+.missed { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.muted-weight { color: var(--muted); font-weight: 500; }
+.table-wrap { max-height: 320px; overflow: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
+.data-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+main:has(.stats-page) { overflow: auto; }
+@media (max-width: 600px) {
+  .stats.kpis { grid-template-columns: repeat(2, 1fr); }
+  .chart-card { padding: 12px 14px 14px; }
+  .cal-months { font-size: 9.5px; }
+  .cal { gap: 1.5px; }
+  .cal-cell { border-radius: 2px; }
+}

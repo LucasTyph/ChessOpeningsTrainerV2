@@ -52,6 +52,25 @@ screen starts one on its own.
 The name of the opening you are in (for example "C50 Italian Game") is shown
 during training and in the editor.
 
+## Statistics
+
+The **Stats** tab shows:
+
+- your current and best streak (days in a row with training), answers in
+  the last 30 days and how many were right first time;
+- a **training calendar** of the last 26 weeks, one square per day;
+- **right first time** per week, for moves being learned and for reviews;
+- **coming up**: how many reviews are due on each of the next 30 days;
+- **repertoire**: how many of your moves are new, learning, young and mature,
+  for White and Black;
+- **most missed**: the moves you forgot most often after learning them;
+- a summary of **your games**, once they have been checked.
+
+Every chart has a **Table** button that shows the same numbers as a table.
+Answers are counted from the version that added this screen on; earlier
+training is not in the calendar. Counts from all your synced devices are
+added up.
+
 ## Your games
 
 **Your games** (linked at the bottom of the Train screen) compares your
@@ -182,7 +201,7 @@ npm run build
 `npm run build` writes `index.html` (the installable app, with
 `manifest.webmanifest` and the offline cache `sw.js`) and
 `ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
-checks the PGN, scheduling, opening book, gap, merge, sync, Lichess, gap-ranking and games
+checks the PGN, scheduling, opening book, gap, merge, sync, Lichess, gap-ranking, games and statistics
 logic; the sync and Lichess tests run against fake servers.
 
 To try the installable version locally, run `node scripts/serve.mjs` and open
@@ -203,6 +222,7 @@ node scripts/build-openings.mjs
 | `src/openings.js`, `src/openings-data.js` | Opening book: names and known continuations |
 | `src/gaps.js`, `src/gapscan.js` | Coverage gaps from the opening book, and ranked from game data |
 | `src/explore.js` | Known moves for a position (Explore tab) |
+| `src/stats.js`, `src/statsview.js` | Statistics: calculations and the Stats screen |
 | `src/games.js`, `src/yourgames.js` | Fetching your games and comparing them with the repertoire; the Your games screen |
 | `src/lichess.js` | Lichess connection and opening explorer, with its cache |
 | `src/repertoire.js` | Repertoire editor |

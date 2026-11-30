@@ -11,6 +11,7 @@ const blank = () => ({
   daily: { day: 100, newCount: 0, extra: 0 },
   lastLine: '',
   meta: { t: {}, dead: {} },
+  history: {},
 });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -119,5 +120,15 @@ assert.equal(stable(start), frozen);
 
 // --- no remote copy yet ---
 assert.equal(stable(merge(start, null)), stable(start));
+
+// --- answer history: per device, larger count wins, devices kept apart ---
+a = clone(start);
+b = clone(start);
+a.history = { 100: { phone: { rr: 5, rw: 1 } }, 99: { phone: { n: 3 } } };
+b.history = { 100: { phone: { rr: 3, rw: 2 }, pc: { rr: 10 } }, 101: { pc: { lr: 4 } } };
+m = merge(a, b);
+assert.deepEqual(m.history, { 99: { phone: { n: 3 } }, 100: { phone: { rr: 5, rw: 2 }, pc: { rr: 10 } }, 101: { pc: { lr: 4 } } });
+assert.deepEqual(merge(m, b).history, m.history, 'merging again changes nothing');
+assert.deepEqual(merge(clone(start), { ...clone(start), history: undefined }).history, {}, 'old data without history');
 
 console.log('ok — merge');

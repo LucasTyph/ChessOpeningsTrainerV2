@@ -8,12 +8,14 @@ import { mountTrain } from './train.js';
 import { mountRepertoire } from './repertoire.js';
 import { mountSettings } from './settings.js';
 import { mountGames } from './yourgames.js';
+import { mountStats } from './statsview.js';
 import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
 import { finishLichessLogin, lichessAuth } from './lichess.js';
 
 const VIEWS = {
   train: { label: 'Train', mount: mountTrain },
   repertoire: { label: 'Repertoire', mount: mountRepertoire },
+  stats: { label: 'Stats', mount: mountStats },
   settings: { label: 'Settings', mount: mountSettings },
   games: { label: 'Your games', mount: mountGames, under: 'train' }, // opened from Train, not in the bar
 };

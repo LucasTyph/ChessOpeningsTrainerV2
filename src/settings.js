@@ -100,19 +100,28 @@ export function mountSettings(root, { go }) {
     if (!syncConfigured) {
       rows.push(row('Not set up', 'This copy of the app was built without a sync server, so everything stays on this device.', null));
     } else if (!info.user) {
+      const send = async () => {
+        if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Enter your email address', 'bad');
+        working = true; drawSync();
+        try { await sendCode(email); codeSent = true; toast('Email sent', 'ok'); }
+        catch (e) { toast(`Could not send the email: ${e.message}`, 'bad'); }
+        working = false; drawSync();
+      };
+      const back = () => { codeSent = false; drawSync(); };
       if (!codeSent) {
         const input = h('input.input', { type: 'email', placeholder: 'you@example.com', value: email, autocomplete: 'email', oninput: (e) => { email = e.target.value.trim(); } });
-        const send = async () => {
-          if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Enter your email address', 'bad');
-          working = true; drawSync();
-          try { await sendCode(email); codeSent = true; toast('Email sent', 'ok'); }
-          catch (e) { toast(`Could not send the code: ${e.message}`, 'bad'); }
-          working = false; drawSync();
-        };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
         rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in email is sent to you.',
           h('div.sync-form', input, h('button.btn.small.primary', { onclick: send, disabled: working }, 'Send email'))));
+      } else if (canUseLink()) {
+        // The email has a link that brings you back here signed in; nothing to type.
+        rows.push(row('Check your email',
+          `Sent to ${email}. Open the link in it on this device, and the app opens signed in. It can take a minute to arrive; check spam too.`,
+          h('div.btn-row',
+            h('button.btn.small', { onclick: send, disabled: working }, 'Send again'),
+            h('button.btn.small.ghost', { onclick: back }, 'Change email'))));
       } else {
+        // The downloaded file cannot receive the link, so it signs in with a code.
         const input = h('input.input.code', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: 10 });
         const verify = async () => {
           const code = input.value.replace(/\D/g, '');
@@ -123,12 +132,11 @@ export function mountSettings(root, { go }) {
           working = false; drawSync();
         };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verify(); });
-        rows.push(row('Check your email', canUseLink()
-          ? `Sent to ${email}. Open the link in it on this device, and the app opens signed in. If the email shows a code instead, type it here.`
-          : `Sent to ${email}. Type the code from the email. (A link in it only works on the website, not in this downloaded file.)`,
+        rows.push(row('Check your email',
+          `Sent to ${email}. This downloaded copy can only sign in with a code from the email. If the email has only a link, sign in on the website instead; this copy keeps working without sync.`,
           h('div.sync-form', input,
             h('button.btn.small.primary', { onclick: verify, disabled: working }, 'Sign in'),
-            h('button.btn.small.ghost', { onclick: () => { codeSent = false; drawSync(); } }, 'Back'))));
+            h('button.btn.small.ghost', { onclick: back }, 'Back'))));
         setTimeout(() => input.focus(), 0);
       }
     } else {

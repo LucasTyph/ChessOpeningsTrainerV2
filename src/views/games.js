@@ -1,17 +1,16 @@
 // "Your games": how your recent games went against your repertoire.
 
 import { Chess } from 'chess.js';
-import { state, save, today, getTreeVersion, touchTrees } from './store.js';
-import { getDeck, introduce } from './srs.js';
-import { nameForLine, splitName } from './openings.js';
-import { lichessAuth } from './lichess.js';
-import { loadGames, saveGames, allGames, refreshGames, parsePgnGames, analyzeGames } from './games.js';
-import { openInRepertoire } from './repertoire.js';
-import { createBoard } from './board.js';
-import { h, toast, pickFiles, formatLine } from './ui.js';
+import { state, save, today, getTreeVersion, touchTrees } from '../store.js';
+import { getDeck, introduce } from '../srs.js';
+import { nameForLine, splitName } from '../openings.js';
+import { lichessAuth } from '../lichess.js';
+import { loadGames, saveGames, allGames, refreshGames, parsePgnGames, analyzeGames } from '../games.js';
+import { nodeAt, addChild } from '../tree.js';
+import { createBoard } from '../board.js';
+import { h, toast, pickFiles, onEnter } from '../ui.js';
+import { moveLabel, plural, formatLine } from '../format.js';
 
-const moveLabel = (san, ply) => `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '.' : '…'} ${san}`;
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const SITE = { lichess: 'Lichess', chesscom: 'Chess.com', file: 'PGN file' };
 
 let rememberedTab = 'forgot';
@@ -41,10 +40,10 @@ export function mountGames(root, { go }) {
   let reportKey = '';
 
   const s = () => state.settings;
-  const hasNames = () => Boolean((s().lichessUser || '').trim() || (s().chesscomUser || '').trim() || loadGames().file.games.length);
+  /** Usernames are set, or games were read from a file. */
+  const hasSources = (data) => Boolean((s().lichessUser || '').trim() || (s().chesscomUser || '').trim() || data.file.games.length);
 
-  function getReport() {
-    const data = loadGames();
+  function getReport(data) {
     const key = `${getTreeVersion()}|${data.checkedAt}|${data.file.games.length}|${allGames(data).length}`;
     if (key !== reportKey) {
       report = analyzeGames(allGames(data), state.trees);
@@ -91,21 +90,12 @@ export function mountGames(root, { go }) {
 
   // ---------- actions ----------
 
-  const nodeAt = (color, sans) => {
-    let node = state.trees[color];
-    for (const san of sans) {
-      node = node.children.find((c) => c.san === san);
-      if (!node) return null;
-    }
-    return node;
-  };
-
   /** Put the prepared move(s) at this position into today's training. */
   function reviewNow(items) {
     const deck = getDeck();
     let n = 0;
     for (const item of items) {
-      const node = nodeAt(item.color, item.sans);
+      const node = nodeAt(state.trees[item.color], item.sans);
       if (!node) continue;
       for (const child of node.children) {
         const key = deck.keyOf.get(child);
@@ -123,9 +113,9 @@ export function mountGames(root, { go }) {
   }
 
   function addPlayed(item) {
-    const node = nodeAt(item.color, [...item.sans, item.san]);
+    const node = nodeAt(state.trees[item.color], [...item.sans, item.san]);
     if (!node) return toast('That position is no longer in your repertoire', 'bad');
-    if (!node.children.some((c) => c.san === item.played)) node.children.push({ san: item.played, children: [] });
+    addChild(node, item.played);
     touchTrees();
     save();
     reportKey = '';
@@ -152,17 +142,19 @@ export function mountGames(root, { go }) {
     };
     const arrows = kind === 'forgot'
       ? [...item.prepared.map((san) => arrow(san, 'green')), arrow(item.played, 'red')]
-      : kind === 'surprises'
-        ? [arrow(item.san, 'yellow')]
-        : [arrow(item.san, 'yellow')];
+      : [arrow(item.san, 'yellow')];
     board.arrows(arrows.filter(Boolean));
   }
 
   // ---------- rendering ----------
 
   function setupForm() {
-    const lichessName = h('input.input', { type: 'text', placeholder: 'Lichess username', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: s().lichessUser || lichessAuth()?.user || '' });
-    const chesscomName = h('input.input', { type: 'text', placeholder: 'Chess.com username', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: s().chesscomUser || '' });
+    const nameInput = (placeholder, value) => h('input.input', {
+      type: 'text', placeholder, value, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+      onkeydown: onEnter(() => submit()),
+    });
+    const lichessName = nameInput('Lichess username', s().lichessUser || lichessAuth()?.user || '');
+    const chesscomName = nameInput('Chess.com username', s().chesscomUser || '');
     const submit = () => {
       s().lichessUser = lichessName.value.trim();
       s().chesscomUser = chesscomName.value.trim();
@@ -170,7 +162,6 @@ export function mountGames(root, { go }) {
       editing = false;
       if (s().lichessUser || s().chesscomUser) check(); else render();
     };
-    for (const input of [lichessName, chesscomName]) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
     return h('div.games-setup',
       h('p.muted', 'Enter the usernames you play under. Your recent games are compared with your repertoire to show where you left your preparation and what opponents played that you have no answer for.'),
       h('label.field', h('span', 'Lichess'), lichessName),
@@ -191,10 +182,9 @@ export function mountGames(root, { go }) {
         ? [h('span.gap-move', moveLabel(item.san, ply)), name ? h('span.gap-name', splitName(name).title) : h('span.gap-name')]
         : [h('span.gap-move', moveLabel(item.san, ply)), h('span.gap-name', `you played ${item.played}`)];
     const on = selected && selected.item === item;
-    const el = h(`button.gap${on ? '.on' : ''}`, {
+    return h(`button.gap${on ? '.on' : ''}`, {
       onclick: () => { selected = on ? null : { kind, item }; render(); },
     }, h('div.gap-top', ...top, h('span.gap-weight', count)), h('div.gap-line', where));
-    return el;
   }
 
   function actionsFor(kind, item) {
@@ -203,13 +193,14 @@ export function mountGames(root, { go }) {
       ? h('a.game-link', { href: lastGame.url, target: '_blank', rel: 'noopener' },
         `Latest: vs ${lastGame.opponent}${lastGame.date ? `, ${new Date(lastGame.date).toLocaleDateString()}` : ''}`)
       : lastGame ? h('span.muted', `Latest: vs ${lastGame.opponent}`) : null;
+    const open = (san, type) => () => go('repertoire', { color: item.color, sans: item.sans, san, type });
     const buttons = kind === 'forgot'
       ? [h('button.btn.small.primary', { onclick: () => reviewNow([item]) }, 'Review now'),
-        h('button.btn.small.ghost', { onclick: () => openInRepertoire({ color: item.color, sans: item.sans, san: null }, go) }, 'Open in repertoire')]
+        h('button.btn.small.ghost', { onclick: open(null) }, 'Open in repertoire')]
       : kind === 'surprises'
-        ? [h('button.btn.small.primary', { onclick: () => openInRepertoire({ color: item.color, sans: item.sans, san: item.san, type: 'missing' }, go) }, 'Add an answer')]
+        ? [h('button.btn.small.primary', { onclick: open(item.san, 'missing') }, 'Add an answer')]
         : [h('button.btn.small.primary', { onclick: () => addPlayed(item) }, `Add ${item.played}`),
-          h('button.btn.small.ghost', { onclick: () => openInRepertoire({ color: item.color, sans: item.sans, san: item.san, type: 'unanswered' }, go) }, 'Open in repertoire')];
+          h('button.btn.small.ghost', { onclick: open(item.san, 'unanswered') }, 'Open in repertoire')];
     return h('div.games-actions', h('div.btn-row', ...buttons), link);
   }
 
@@ -217,7 +208,7 @@ export function mountGames(root, { go }) {
     const data = loadGames();
     const parts = [h('div.eyebrow', 'Your games'), h('h2', 'How your preparation held up')];
 
-    if (!hasNames() || editing) {
+    if (!hasSources(data) || editing) {
       parts.push(setupForm());
       panel.replaceChildren(...parts);
       selected = null;
@@ -239,7 +230,7 @@ export function mountGames(root, { go }) {
         data.file.games.length ? h('button.btn.small.ghost', { onclick: clearFile, title: `Forget ${data.file.name}` }, 'Forget file') : null)));
     for (const e of errors) parts.push(h('div.warn-text.games-error', `${SITE[e.site]}: ${e.message}`));
 
-    const r = getReport();
+    const r = getReport(data);
     if (!r.games) {
       parts.push(h('p.muted', checking ? '' : 'No games found yet. Press Check now, or read a PGN file.'));
       panel.replaceChildren(...parts);
@@ -293,8 +284,7 @@ export function mountGames(root, { go }) {
 
   render();
   // First visit with usernames set but nothing fetched yet: fetch right away.
-  const d = loadGames();
-  if ((s().lichessUser || s().chesscomUser) && !d.checkedAt) check();
+  if ((s().lichessUser || s().chesscomUser) && !loadGames().checkedAt) check();
 
   return () => board.destroy();
 }

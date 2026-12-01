@@ -4,11 +4,11 @@ import './style.css';
 
 import { h, toast } from './ui.js';
 import { save, isBusy } from './store.js';
-import { mountTrain } from './train.js';
-import { mountRepertoire } from './repertoire.js';
-import { mountSettings } from './settings.js';
-import { mountGames } from './yourgames.js';
-import { mountStats } from './statsview.js';
+import { mountTrain } from './views/train.js';
+import { mountRepertoire } from './views/repertoire.js';
+import { mountSettings } from './views/settings.js';
+import { mountGames } from './views/games.js';
+import { mountStats } from './views/stats.js';
 import { syncConfigured, initSync, syncInfo, onSyncChange } from './sync.js';
 import { finishLichessLogin, lichessAuth } from './lichess.js';
 import './install.js'; // listens for the browser's "can be installed" event from the start
@@ -39,7 +39,11 @@ function drawThemeBtn() {
 let cleanup = null;
 let active = null;
 
-function go(name) {
+/**
+ * Show a screen. `params` is passed to it, e.g. the position to open:
+ * go('repertoire', { color, sans, san, type }).
+ */
+function go(name, params = null) {
   if (cleanup) cleanup();
   active = name;
   main.replaceChildren();
@@ -47,7 +51,7 @@ function go(name) {
   const current = VIEWS[name].under || name;
   nav.replaceChildren(...Object.entries(VIEWS).filter(([, v]) => !v.under).map(([key, v]) =>
     h(`button.nav-btn${key === current ? '.on' : ''}`, { onclick: () => go(key) }, v.label)));
-  cleanup = VIEWS[name].mount(main, { go });
+  cleanup = VIEWS[name].mount(main, { go, params });
 }
 
 function drawSyncDot() {
@@ -102,6 +106,7 @@ initSync(() => {
   },
 });
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') &&document.querySelector('link[rel=manifest]')) {
+const secure = location.protocol === 'https:' || location.hostname === 'localhost';
+if ('serviceWorker' in navigator && secure && document.querySelector('link[rel=manifest]')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

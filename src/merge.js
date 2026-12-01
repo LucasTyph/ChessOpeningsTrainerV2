@@ -7,6 +7,8 @@
 //            c:<card key>              a review card
 //            settings                  the settings as a whole
 
+import { clone } from './util.js';
+
 /** Map of item id -> { fp: fingerprint string, ...data needed to rebuild }. */
 export function snapshot(s) {
   const out = new Map();
@@ -138,7 +140,7 @@ export function merge(local, remote) {
  * counters, so the larger value of each is the newer one; devices are kept
  * apart and added up when shown.
  */
-export function mergeHistory(a = {}, b = {}) {
+function mergeHistory(a = {}, b = {}) {
   const out = clone(a || {});
   for (const [day, devices] of Object.entries(b || {})) {
     const into = (out[day] ||= {});
@@ -154,8 +156,6 @@ function metaOf(s) {
   const m = s.meta || {};
   return { t: m.t || {}, dead: m.dead || {} };
 }
-
-const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /** JSON with sorted object keys, so equal data gives an equal string. */
 export function stable(x) {

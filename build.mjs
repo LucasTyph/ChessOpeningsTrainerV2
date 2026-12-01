@@ -5,6 +5,7 @@
 import { build } from 'esbuild';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { THEME_COLORS } from './src/theme.js';
 
 const result = await build({
   entryPoints: ['src/main.js'],
@@ -21,9 +22,10 @@ const result = await build({
 
 const js = result.outputFiles.find((f) => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
 const css = result.outputFiles.find((f) => f.path.endsWith('.css')).text;
+const BG = THEME_COLORS.light; // paper; the app switches the browser bar colour with its theme
+const INK = '#1d1b18';
 const icon = "data:image/svg+xml," + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#f4f1ea" stroke="#1d1b18" stroke-width="3"/><text x="32" y="47" font-size="42" text-anchor="middle" fill="#1d1b18">♞</text></svg>');
-const BG = '#f4f1ea'; // paper; the app switches the browser bar colour with its theme
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="${BG}" stroke="${INK}" stroke-width="3"/><text x="32" y="47" font-size="42" text-anchor="middle" fill="${INK}">♞</text></svg>`);
 
 const page = (app) => `<!doctype html>
 <html lang="en">

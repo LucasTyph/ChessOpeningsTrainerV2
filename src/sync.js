@@ -6,10 +6,10 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY } from './sync-config.js';
 import { state, applySynced, onSave, onIdle, isBusy } from './store.js';
 import { merge, stable } from './merge.js';
+import { readText, writeText, storageKey } from './storage.js';
+import { clone, emitter, servedFromWeb } from './util.js';
 
 const TABLE = 'user_state';
-const LAST_KEY = 'chess-openings-trainer.last-sync';
-const PRE_SYNC_KEY = 'chess-openings-trainer.before-first-sync';
 const DEBOUNCE_MS = 4000;
 
 export const syncConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
@@ -18,24 +18,21 @@ let sb = null;
 let user = null;
 let status = syncConfigured ? 'signedout' : 'off'; // off | signedout | idle | syncing | offline | error
 let lastError = '';
-let lastSynced = Number(readLocal(LAST_KEY)) || 0;
+let lastSynced = Number(readText('last-sync')) || 0;
 let pending = false;
 let running = null;
 let timer = null;
 let onRemoteChange = () => {};
-const listeners = new Set();
-
-function readLocal(key) { try { return localStorage.getItem(key); } catch { return null; } }
-function writeLocal(key, v) { try { localStorage.setItem(key, v); } catch { /* ignore */ } }
+const changes = emitter();
 
 function setStatus(s, err = '') {
   status = s;
   lastError = err;
-  for (const fn of listeners) fn();
+  changes.emit();
 }
 
 export const syncInfo = () => ({ status, user: user?.email || null, lastSynced, error: lastError });
-export const onSyncChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const onSyncChange = changes.on;
 
 /**
  * Sign-in settings. The sign-in email either has a code to type, or only a
@@ -48,11 +45,8 @@ export const AUTH_OPTIONS = {
   autoRefreshToken: true,
   detectSessionInUrl: true,
   flowType: 'implicit',
-  storageKey: 'chess-openings-trainer.auth',
+  storageKey: storageKey('auth'),
 };
-
-/** Sign-in links only work when the app is served from a web address. */
-export const canUseLink = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
 
 const linkInAddress = () => typeof location !== 'undefined' && /(^|[#&])(access_token|error_description|error_code)=/.test(location.hash || '');
 
@@ -91,7 +85,7 @@ export async function initSync(changed, client = null, { onLink = null } = {}) {
 }
 
 /** Schedule a sync; repeated calls within the delay collapse into one. */
-export function syncSoon(delay = DEBOUNCE_MS) {
+function syncSoon(delay = DEBOUNCE_MS) {
   if (!sb || !user) return;
   pending = true;
   clearTimeout(timer);
@@ -118,11 +112,11 @@ async function run() {
       const { data: row, error } = await sb.from(TABLE).select('rev, data').eq('user_id', user.id).maybeSingle();
       if (error) throw error;
 
-      const local = JSON.parse(JSON.stringify(state));
+      const local = clone(state);
       const merged = merge(local, row?.data || null);
 
       if (!row) {
-        writeLocal(PRE_SYNC_KEY, JSON.stringify(local));
+        writeText('before-first-sync', JSON.stringify(local));
         const { error: e } = await sb.from(TABLE).insert({ user_id: user.id, rev: 1, data: merged });
         if (e && e.code === '23505') continue; // another device created it first
         if (e) throw e;
@@ -138,14 +132,14 @@ async function run() {
       if (isBusy()) { pending = true; setStatus('idle'); return; } // apply after the session
       // Local changes made while this sync was in flight are merged in too,
       // and pushed by the follow-up sync.
-      const now = JSON.parse(JSON.stringify(state));
+      const now = clone(state);
       const final = merge(now, merged);
       const visible = (s) => stable({ trees: s.trees, srs: s.srs, settings: s.settings });
       const screenChanged = visible(final) !== visible(now);
       applySynced(final);
       if (stable(final) !== stable(merged)) pending = true;
       lastSynced = Date.now();
-      writeLocal(LAST_KEY, String(lastSynced));
+      writeText('last-sync', String(lastSynced));
       setStatus('idle');
       if (screenChanged) onRemoteChange();
       return;
@@ -161,7 +155,7 @@ async function run() {
 /** Email a sign-in link (and a code, if the email template includes one). */
 export async function sendCode(email) {
   const options = { shouldCreateUser: false };
-  if (canUseLink()) options.emailRedirectTo = location.origin + location.pathname;
+  if (servedFromWeb()) options.emailRedirectTo = location.origin + location.pathname;
   const { error } = await sb.auth.signInWithOtp({ email, options });
   if (error) throw error;
 }

@@ -1,7 +1,8 @@
 // Gap ranking from game data. Run: node test/gapscan.test.mjs
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { scanGaps, percent } from '../src/gapscan.js';
+import { scanGaps } from '../src/gaps-games.js';
+import { percent } from '../src/format.js';
 import { importPgn } from '../src/pgn.js';
 import { fenKey } from '../src/openings.js';
 

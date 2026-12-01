@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/logic.test.mjs && node test/merge.test.mjs && node test/sync.test.mjs && node test/lichess.test.mjs && node test/gapscan.test.mjs && node test/games.test.mjs && node test/stats.test.mjs"
+    "test": "node --test \"test/*.test.mjs\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -45,11 +45,3 @@ export function exploreRows(known, children, total = null) {
   }
   return rows;
 }
-
-/** 1234567 -> "1.2M", 45210 -> "45k". */
-export function compact(n) {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
-  if (n >= 1e4) return `${Math.round(n / 1e3)}k`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
-  return String(n);
-}

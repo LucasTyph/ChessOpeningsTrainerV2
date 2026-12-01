@@ -1,12 +1,16 @@
 // Settings and data management.
 
-import { state, save, replaceState, exportState, countMoves } from './store.js';
-import { sfx, pieceSound, PIECE_SETS } from './sound.js';
-import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut, canUseLink } from './sync.js';
-import { lichessAuth, canRedirect, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from './lichess.js';
-import { installState, promptInstall, onInstallChange, isIOS } from './install.js';
-import { themePref, setThemePref, onThemeChange } from './theme.js';
-import { h, confirmDialog, toast, download, pickFiles } from './ui.js';
+import { state, save, replaceState, exportState } from '../store.js';
+import { countMoves } from '../tree.js';
+import { sfx, pieceSound, PIECE_SETS } from '../sound.js';
+import { syncConfigured, syncInfo, onSyncChange, sendCode, verifyCode, syncNow, signOut } from '../sync.js';
+import { lichessAuth, startLichessLogin, useLichessToken, disconnectLichess, onLichessChange, clearExplorerCache, RATINGS, SPEEDS } from '../lichess.js';
+import { installState, promptInstall, onInstallChange, isIOS } from '../install.js';
+import { themePref, setThemePref, onThemeChange } from '../theme.js';
+import { servedFromWeb } from '../util.js';
+import { h, confirmDialog, toast, download, pickFiles, segmented, select, onEnter } from '../ui.js';
+
+const WEBSITE = 'https://lucastyph.github.io/ChessOpeningsTrainerV2/';
 
 export function mountSettings(root, { go }) {
   const s = state.settings;
@@ -24,31 +28,21 @@ export function mountSettings(root, { go }) {
   const row = (title, hint, control) => h('div.set-row',
     h('div', h('div.set-title', title), hint && h('div.set-hint', hint)), control);
 
-  const speed = h('select.input', { onchange: (e) => set('speed', e.target.value) },
-    [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, label]) => {
-      const o = h('option', { value: v }, label);
-      o.selected = s.speed === v;
-      return o;
-    }));
+  const speed = select([['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], s.speed, (v) => set('speed', v));
 
   const sound = h('label.switch',
     h('input', { type: 'checkbox', checked: s.sound, onchange: (e) => { set('sound', e.target.checked); sfx.correct(); } }),
     h('span.switch-track'));
 
   // Piece sounds: picking a set plays a move and a capture with it.
-  const pieces = h('select.input', {
-    onchange: (e) => {
-      set('pieceSounds', e.target.value);
-      if (PIECE_SETS[e.target.value]) {
-        pieceSound('move');
-        setTimeout(() => pieceSound('capture'), 420);
-      }
-    },
-  }, [['off', 'Off'], ...Object.entries(PIECE_SETS).map(([k, v]) => [k, v.label])].map(([v, label]) => {
-    const o = h('option', { value: v }, label);
-    o.selected = (s.pieceSounds || 'off') === v;
-    return o;
-  }));
+  const pieceOptions = [['off', 'Off'], ...Object.entries(PIECE_SETS).map(([k, v]) => [k, v.label])];
+  const pieces = select(pieceOptions, s.pieceSounds || 'off', (v) => {
+    set('pieceSounds', v);
+    if (PIECE_SETS[v]) {
+      pieceSound('move');
+      setTimeout(() => pieceSound('capture'), 420);
+    }
+  });
 
   const volume = h('input.range', {
     type: 'range', min: 0, max: 1, step: 0.05, value: s.volume,
@@ -67,8 +61,7 @@ export function mountSettings(root, { go }) {
     if (!ok) return;
     replaceState(data);
     toast('Backup restored', 'ok');
-    root.replaceChildren();
-    mountSettings(root);
+    go('settings'); // redraw with the restored settings
   }
 
   async function resetProgress() {
@@ -87,6 +80,7 @@ export function mountSettings(root, { go }) {
     if (!ok) return;
     replaceState({ settings: state.settings });
     toast('Everything erased', 'ok');
+    go('settings'); // the move count on this screen is now 0
   }
 
   // ---------- sync ----------
@@ -116,11 +110,13 @@ export function mountSettings(root, { go }) {
       };
       const back = () => { codeSent = false; drawSync(); };
       if (!codeSent) {
-        const input = h('input.input', { type: 'email', placeholder: 'you@example.com', value: email, autocomplete: 'email', oninput: (e) => { email = e.target.value.trim(); } });
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+        const input = h('input.input', {
+          type: 'email', placeholder: 'you@example.com', value: email, autocomplete: 'email',
+          oninput: (e) => { email = e.target.value.trim(); }, onkeydown: onEnter(send),
+        });
         rows.push(row('Sign in', 'Sync your repertoire and progress between devices. A sign-in email is sent to you. This copy syncs through a private server: only accounts added there can sign in. Everything else works without an account.',
           h('div.sync-form', input, h('button.btn.small.primary', { onclick: send, disabled: working }, 'Send email'))));
-      } else if (canUseLink()) {
+      } else if (servedFromWeb()) {
         // The email has a link that brings you back here signed in; nothing to type.
         rows.push(row('Check your email',
           `Sent to ${email}. Open the link in it on this device, and the app opens signed in. It can take a minute to arrive; check spam too.`,
@@ -129,7 +125,10 @@ export function mountSettings(root, { go }) {
             h('button.btn.small.ghost', { onclick: back }, 'Change email'))));
       } else {
         // The downloaded file cannot receive the link, so it signs in with a code.
-        const input = h('input.input.code', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: 10 });
+        const input = h('input.input.code', {
+          type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: 10,
+          onkeydown: onEnter(() => verify()),
+        });
         const verify = async () => {
           const code = input.value.replace(/\D/g, '');
           if (code.length < 6) return toast('Enter the code from the email', 'bad');
@@ -138,7 +137,6 @@ export function mountSettings(root, { go }) {
           catch (e) { toast(`Sign-in failed: ${e.message}`, 'bad'); }
           working = false; drawSync();
         };
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verify(); });
         rows.push(row('Check your email',
           `Sent to ${email}. This downloaded copy can only sign in with a code from the email. If the email has only a link, sign in on the website instead; this copy keeps working without sync.`,
           h('div.sync-form', input,
@@ -199,15 +197,17 @@ export function mountSettings(root, { go }) {
     } else {
       rows.push(row('Lichess',
         'Connect a free Lichess account to see in Explore how often each move is played. Lichess only gives this data to signed-in users. The connection is kept on this device only.',
-        h('div.btn-row',
-          canRedirect() ? h('button.btn.small.primary', {
+        // Lichess cannot send you back to the downloaded file, so there only a pasted token works.
+        h('div.btn-row', servedFromWeb() ? [
+          h('button.btn.small.primary', {
             onclick: () => startLichessLogin().catch((e) => toast(`Could not start: ${e.message}`, 'bad')),
-          }, 'Connect Lichess') : null,
-          canRedirect() ? h('button.btn.small.ghost', { onclick: () => { pasting = !pasting; drawDb(); } }, 'Paste a token') : null)));
-      if (pasting || !canRedirect()) {
+          }, 'Connect Lichess'),
+          h('button.btn.small.ghost', { onclick: () => { pasting = !pasting; drawDb(); } }, 'Paste a token'),
+        ] : null)));
+      if (pasting || !servedFromWeb()) {
         const input = h('input.input', {
           type: 'password', placeholder: 'lip_…', autocomplete: 'off', value: tokenText,
-          oninput: (e) => { tokenText = e.target.value; },
+          oninput: (e) => { tokenText = e.target.value; }, onkeydown: onEnter(() => saveToken()),
         });
         const saveToken = async () => {
           try {
@@ -217,7 +217,6 @@ export function mountSettings(root, { go }) {
             toast(`Connected to Lichess as ${user}`, 'ok');
           } catch (e) { toast(e.message, 'bad'); }
         };
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveToken(); });
         rows.push(row('Personal token',
           h('span', 'Create one on ',
             h('a', { href: 'https://lichess.org/account/oauth/token/create?description=Chess+Openings+Trainer', target: '_blank', rel: 'noopener' }, 'lichess.org'),
@@ -228,8 +227,7 @@ export function mountSettings(root, { go }) {
 
     const masters = s.explorerDb === 'masters';
     rows.push(row('Games from', masters ? 'Over-the-board games between masters (2200+).' : 'Games played on Lichess, filtered below.',
-      h('div.seg', [['lichess', 'Lichess players'], ['masters', 'Masters']].map(([v, label]) =>
-        h(`button.seg-btn${(s.explorerDb || 'lichess') === v ? '.on' : ''}`, { onclick: () => { set('explorerDb', v); drawDb(); } }, label)))));
+      segmented([['lichess', 'Lichess players'], ['masters', 'Masters']], s.explorerDb || 'lichess', (v) => { set('explorerDb', v); drawDb(); })));
     if (!masters) {
       rows.push(h('div.set-row.col',
         h('div', h('div.set-title', 'Ratings'), h('div.set-hint', 'Pick the levels you usually play against.')),
@@ -275,8 +273,7 @@ export function mountSettings(root, { go }) {
     appearanceCard.replaceChildren(
       h('div.card-title', 'Appearance'),
       row('Theme', 'Paper by day, ink by night. Auto follows this device’s setting; the sun and moon button at the top switches too.',
-        h('div.seg', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, label]) =>
-          h(`button.seg-btn${pref === v ? '.on' : ''}`, { 'aria-pressed': pref === v ? 'true' : 'false', onclick: () => setThemePref(v) }, label)))),
+        segmented([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], pref, setThemePref)),
     );
   }
   drawAppearance();
@@ -302,7 +299,7 @@ export function mountSettings(root, { go }) {
           }, 'Install'))
         : st === 'file'
           ? row('Install as an app', h('span', 'This downloaded copy cannot be installed. Open ',
-            h('a', { href: 'https://lucastyph.github.io/ChessOpeningsTrainerV2/', target: '_blank', rel: 'noopener' }, 'the website'),
+            h('a', { href: WEBSITE, target: '_blank', rel: 'noopener' }, 'the website'),
             ' to install the app.'), null)
           : row('Install as an app', `Puts it on your home screen or apps list, opening full screen and working offline. ${steps} If that option is missing, the app may already be installed.`, null);
     appCard.replaceChildren(h('div.card-title', 'App'), body);

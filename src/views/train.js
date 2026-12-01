@@ -1,17 +1,21 @@
 // Training view: today's overview and the review session itself.
 
 import { Chess } from 'chess.js';
-import { state, save, countMoves, touchTrees, setBusy, recordAnswer } from './store.js';
-import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from './srs.js';
-import { lookup, nameForLine, splitName } from './openings.js';
-import { createBoard } from './board.js';
-import { sfx } from './sound.js';
-import { h, sleep, scoresheet, tally } from './ui.js';
-import { importPgn } from './pgn.js';
-import { SAMPLE_WHITE, SAMPLE_BLACK } from './sample.js';
+import { state, save, touchTrees, setBusy, recordAnswer } from '../store.js';
+import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from '../srs.js';
+import { lookup, nameForLine, splitName } from '../openings.js';
+import { countMoves } from '../tree.js';
+import { createBoard } from '../board.js';
+import { sfx } from '../sound.js';
+import { h, scoresheet, tally, canHover } from '../ui.js';
+import { plural, sideName } from '../format.js';
+import { sleep } from '../util.js';
+import { importPgn } from '../pgn.js';
+import { SAMPLE_WHITE, SAMPLE_BLACK } from '../sample.js';
 
-const SPEEDS = { slow: 560, normal: 340, fast: 170 };
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** Pause between auto-played moves, per Settings > Auto-play speed. */
+const AUTOPLAY_MS = { slow: 560, normal: 340, fast: 170 };
+const autoplayMs = () => AUTOPLAY_MS[state.settings.speed] || AUTOPLAY_MS.normal;
 const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 function openingEl(name) {
@@ -26,10 +30,20 @@ export function mountTrain(root, { go }) {
   root.append(h('div.layout', h('div.board-wrap', boardEl), panel));
   const board = createBoard(boardEl, { onUserMove });
 
-  let session = null; // { queue, initial, finished, answered, correct, line: { total, clean } | undefined }
-  let cur = null;     // card: { card, chess, mode: 'intro' | 'quiz', failed, phase, lastMove, status, answer, names }
-                      // full line: { line, chess, mode: 'line', ply, step, failed, phase, lastMove, status, answer, name }
-  let token = 0;      // bumps whenever the current card/screen changes, cancelling pending timers
+  // session: { queue, initial, finished, answered, correct, line: { total, clean } | undefined }
+  let session = null;
+  // cur: the move being asked. `mode` says which kind:
+  //   'intro' | 'quiz': one card   { card, chess, names: [before, after] }
+  //   'line':  a full line         { line, chess, ply, step, name }
+  // and for all: { mode, phase: 'leadin' | 'input' | 'locked' | 'await', failed, done, lastMove, status, answer }
+  let cur = null;
+  let token = 0; // bumps whenever the current card/screen changes, cancelling pending timers
+
+  /** Your colour in the current card or line. */
+  const myColor = () => (cur.mode === 'line' ? cur.line.color : cur.card.color);
+  /** The move you are asked to play now. */
+  const wanted = () => (cur.mode === 'line' ? cur.line.sans[cur.ply] : cur.card.san);
+  const draw = () => (cur.mode === 'line' ? renderLine() : renderCard());
 
   const onKey = (e) => {
     if (e.target.closest?.('input, textarea, select')) return;
@@ -37,8 +51,7 @@ export function mountTrain(root, { go }) {
     if (!cur) return;
     e.preventDefault();
     if (cur.phase === 'await') next();
-    else if (cur.phase === 'input' && cur.mode === 'quiz') reveal();
-    else if (cur.phase === 'input' && cur.mode === 'line') revealLine();
+    else if (cur.phase === 'input') reveal();
   };
   document.addEventListener('keydown', onKey);
 
@@ -74,19 +87,13 @@ export function mountTrain(root, { go }) {
 
     if (finished && (finished.initial || finished.line)) {
       const acc = finished.answered ? Math.round((finished.correct / finished.answered) * 100) : null;
-      const lineText = finished.line
-        ? `Full line: ${finished.line.clean} of ${plural(finished.line.total, 'move')} right first time.`
-        : null;
-      panel.append(...[
+      const practised = `${plural(finished.finished, 'move')} practised`;
+      panel.append(
         h('div.eyebrow.ok', finished.initial ? 'Session complete' : 'Line complete'),
         h('h2', 'Nicely done'),
-        finished.initial
-          ? h('p.muted', acc === null
-            ? `${plural(finished.finished, 'move')} practised.`
-            : `${plural(finished.finished, 'move')} practised · ${acc}% right first time.`)
-          : null,
-        lineText ? h('p.muted', lineText) : null,
-      ].filter(Boolean));
+        finished.initial ? h('p.muted', acc === null ? `${practised}.` : `${practised} · ${acc}% right first time.`) : '',
+        finished.line ? h('p.muted', `Full line: ${finished.line.clean} of ${plural(finished.line.total, 'move')} right first time.`) : '',
+      );
     } else {
       panel.append(h('div.eyebrow', 'Today'), h('h2', todo ? 'Ready to train' : 'All caught up'));
     }
@@ -100,28 +107,27 @@ export function mountTrain(root, { go }) {
     if (todo) {
       panel.append(h('button.btn.primary.big', { onclick: start, autofocus: true }, finished ? 'Keep going' : 'Start training'));
     } else {
-      const left = t.unseenTotal;
       panel.append(h('p.muted',
         t.nextDueIn === null ? 'Nothing is scheduled yet.' : `Next review ${inDays(t.nextDueIn)} (${plural(t.nextDueCount, 'move')}).`));
-      if (left) {
-        const n = Math.min(5, left);
+      if (t.unseenTotal) {
+        const n = Math.min(5, t.unseenTotal);
         panel.append(h('button.btn', { onclick: () => { allowMoreNew(n); save(); showHome(); } },
           `Learn ${n} more new ${n === 1 ? 'move' : 'moves'}`));
       }
       if (pickLine()) panel.append(h('button.btn', { onclick: startLineOnly }, 'Play a full line'));
     }
 
-    const w = countMoves(state.trees.white);
-    const b = countMoves(state.trees.black);
-    panel.append(h('div.spacer'),
+    panel.append(
+      h('div.spacer'),
       h('button.games-link', { onclick: () => go('games') }, 'Your games: how your preparation held up'),
       h('div.footnote',
-      h('span', `${plural(t.total, 'move')} to know`),
-      h('span.dot', '·'),
-      h('span', `${t.unseenTotal} not started`),
-      h('br'),
-      h('span', `White tree ${w} · Black tree ${b}`),
-    ));
+        h('span', `${plural(t.total, 'move')} to know`),
+        h('span.dot', '·'),
+        h('span', `${t.unseenTotal} not started`),
+        h('br'),
+        h('span', `White tree ${countMoves(state.trees.white)} · Black tree ${countMoves(state.trees.black)}`),
+      ),
+    );
   }
 
   function stat(n, label, kind) {
@@ -151,9 +157,7 @@ export function mountTrain(root, { go }) {
     if (!session.queue.length) {
       // Every session ends with one line played through in full.
       const line = session.line ? null : pickLine(state.lastLine);
-      if (line) return startLine(line);
-      const done = session;
-      return showHome(done);
+      return line ? startLine(line) : showHome(session);
     }
     const my = ++token;
     const card = session.queue.shift();
@@ -165,11 +169,11 @@ export function mountTrain(root, { go }) {
       names: [nameForLine(card.path), nameForLine([...card.path, card.san])],
     };
     const n = card.path.length;
-    const delay = Math.max(85, Math.min(SPEEDS[state.settings.speed] || SPEEDS.normal, 3600 / Math.max(1, n)));
+    const delay = Math.max(85, Math.min(autoplayMs(), 3600 / Math.max(1, n)));
     board.setSpeed(Math.min(180, Math.round(delay * 0.75)));
     board.arrows([]);
     board.show(chess, { orientation: card.color, movable: false });
-    render();
+    renderCard();
 
     await sleep(n ? 280 : 160);
     for (const san of card.path) {
@@ -181,67 +185,84 @@ export function mountTrain(root, { go }) {
     }
     if (my !== token) return;
 
-    const ans = chess.move(card.san);
-    chess.undo();
-    cur.answer = { from: ans.from, to: ans.to };
-    cur.phase = 'input';
     board.setSpeed(180);
-    board.show(chess, { movable: card.color, lastMove: cur.lastMove });
+    askFor(card.san);
     if (cur.mode === 'intro') {
       board.arrows([{ ...cur.answer, brush: 'green' }]);
       cur.status = { kind: 'new', text: `New move — play ${card.san}` };
     }
-    render();
+    renderCard();
   }
 
+  /** Wait for you to play `san` from the current position. */
+  function askFor(san) {
+    const mv = cur.chess.move(san);
+    cur.chess.undo();
+    cur.answer = { from: mv.from, to: mv.to };
+    cur.phase = 'input';
+    board.show(cur.chess, { movable: myColor(), lastMove: cur.lastMove });
+  }
+
+  /** "Show answer" / "Show move": draw the arrow; the answer no longer counts as right first time. */
   function reveal() {
-    if (!cur || cur.phase !== 'input' || cur.mode !== 'quiz') return;
+    if (!cur || cur.phase !== 'input' || cur.mode === 'intro') return;
     cur.failed = true;
     board.arrows([{ ...cur.answer, brush: 'blue' }]);
-    cur.status = { kind: 'bad', text: `The move is ${cur.card.san} — play it to continue` };
-    render();
+    cur.status = { kind: 'bad', text: `The move is ${wanted()} — play it to continue` };
+    draw();
+  }
+
+  /** Put the board back as it was before a move that was not accepted. */
+  function restore() {
+    if (!cur) return;
+    board.show(cur.chess, { movable: cur.phase === 'input' ? myColor() : false, lastMove: cur.lastMove });
   }
 
   function onUserMove({ from, to, promotion }) {
-    const restore = () => cur && board.show(cur.chess, {
-      movable: cur.phase === 'input' ? (cur.mode === 'line' ? cur.line.color : cur.card.color) : false,
-      lastMove: cur.lastMove,
-    });
     if (!cur || cur.phase !== 'input') return restore();
-    if (cur.mode === 'line') return onLineMove({ from, to, promotion }, restore);
-    const { card, chess } = cur;
     let mv;
-    try { mv = chess.move({ from, to, promotion }); } catch { return restore(); }
-    if (mv.san === card.san) return onCorrect(mv);
-    chess.undo();
-
+    try { mv = cur.chess.move({ from, to, promotion }); } catch { return restore(); }
+    cur.chess.undo();
+    if (mv.san === wanted()) return cur.mode === 'line' ? onLineCorrect(mv) : onCardCorrect(mv);
     const my = token;
-    const alsoMine = cur.mode === 'quiz' && !cur.failed && getDeck().alts.get(card.posKey)?.has(mv.san);
-    if (alsoMine) {
-      cur.status = { kind: 'info', text: `${mv.san} is in your repertoire too — a different move is wanted here` };
-      render();
+
+    // Another of your repertoire moves from this position: not wrong, just not the one asked.
+    const posKey = cur.mode === 'line' ? cur.line.steps[cur.step].posKey : cur.card.posKey;
+    if (cur.mode !== 'intro' && !cur.failed && getDeck().alts.get(posKey)?.has(mv.san)) {
+      const differs = cur.mode === 'line' ? 'this line continues differently' : 'a different move is wanted here';
+      cur.status = { kind: 'info', text: `${mv.san} is in your repertoire too — ${differs}` };
+      draw();
       setTimeout(() => { if (my === token) restore(); }, 380);
       return;
     }
 
+    // Wrong: show it, then let you play the right move with an arrow to it.
     cur.phase = 'locked';
-    if (cur.mode === 'quiz') cur.failed = true;
+    if (cur.mode !== 'intro') cur.failed = true;
     board.flash(to, 'wrong');
     board.shake();
     sfx.wrong();
-    cur.status = { kind: 'bad', text: `Not ${mv.san} — the move is ${card.san}` };
-    render();
+    cur.status = { kind: 'bad', text: `Not ${mv.san} — the move is ${wanted()}` };
+    draw();
     setTimeout(() => {
       if (my !== token) return;
       cur.phase = 'input';
       restore();
       board.arrows([{ ...cur.answer, brush: cur.mode === 'intro' ? 'green' : 'blue' }]);
+      draw();
     }, 560);
   }
 
-  function onCorrect(mv) {
+  /** A right answer first time: flash and sound. */
+  function cheer(square) {
+    board.flash(square, 'correct');
+    sfx.correct();
+  }
+
+  function onCardCorrect(mv) {
     const { card } = cur;
     const my = token;
+    cur.chess.move(mv.san);
     cur.phase = 'locked';
     cur.lastMove = [mv.from, mv.to];
     board.arrows([]);
@@ -257,10 +278,10 @@ export function mountTrain(root, { go }) {
       session.answered++;
       if (clean) {
         session.correct++;
-        board.flash(mv.to, 'correct');
-        sfx.correct();
+        cheer(mv.to);
       }
-      recordAnswer(`${cardKind(card) === 'review' ? 'r' : 'l'}${clean ? 'r' : 'w'}`);
+      const review = cardKind(card) === 'review';
+      recordAnswer(review ? (clean ? 'rr' : 'rw') : (clean ? 'lr' : 'lw'));
       const res = grade(card, clean);
       if (res.again) {
         requeue(card, 3 + (state.srs[card.key].streak || 0) * 2);
@@ -276,10 +297,10 @@ export function mountTrain(root, { go }) {
     cur.done = true;
 
     if (card.comment) {
-      cur.phase = 'await';
-      render();
+      cur.phase = 'await'; // wait for Continue, so the note can be read
+      renderCard();
     } else {
-      render();
+      renderCard();
       setTimeout(() => { if (my === token) next(); }, cur.failed ? 900 : 720);
     }
   }
@@ -287,8 +308,6 @@ export function mountTrain(root, { go }) {
   function requeue(card, gap) {
     session.queue.splice(Math.min(session.queue.length, gap), 0, card);
   }
-
-  const canHover = () => window.matchMedia?.('(hover: hover)').matches;
 
   /** The counts left in this session, as "4 new · 2 learning · 6 review". */
   function countsEl(counts) {
@@ -298,12 +317,17 @@ export function mountTrain(root, { go }) {
       h('span', h('strong', counts.review), 'review'));
   }
 
-  function render() {
+  /** The "Show answer" button (or Continue), with its key hint. */
+  function actionRow(button) {
+    return h('div.btn-row', button, canHover() ? h('span.hint-key', 'or press Space') : null);
+  }
+
+  function renderCard() {
     const { card } = cur;
     const counts = { new: 0, learn: 0, review: 0 };
     for (const c of session.queue) counts[cardKind(c)]++;
     if (!cur.done) counts[cur.mode === 'intro' ? 'new' : cardKind(card)]++;
-    const side = card.color === 'white' ? 'White' : 'Black';
+    const side = sideName(card.color);
     const shown = cur.done ? [...card.path, card.san] : card.path;
     const kind = cur.mode === 'intro' ? 'New move' : cardKind(card) === 'review' ? 'Review' : 'Learning';
     const action = cur.phase === 'await'
@@ -312,7 +336,7 @@ export function mountTrain(root, { go }) {
         ? h('button.btn.primary.big', { onclick: reveal, disabled: cur.failed }, 'Show answer')
         : null;
 
-    panel.replaceChildren(...[
+    panel.replaceChildren(
       h('div.session-top',
         h('span', kind),
         h('span', `${session.finished} of ${session.initial} done`),
@@ -324,12 +348,12 @@ export function mountTrain(root, { go }) {
       ),
       scoresheet(shown, { blank: !cur.done, played: cur.done }),
       cur.status ? h(`div.status.${cur.status.kind}`, cur.status.text) : h('div.status.idle', cur.phase === 'leadin' ? ' ' : 'Your move. Play it on the board.'),
-      cur.done && card.comment ? h('div.note', card.comment) : null,
+      cur.done && card.comment ? h('div.note', card.comment) : '',
       h('div.spacer'),
-      action ? h('div.btn-row', action, canHover() ? h('span.hint-key', 'or press Space') : null) : null,
+      action ? actionRow(action) : '',
       tally(session.finished, session.initial),
       countsEl(counts),
-    ].filter(Boolean));
+    );
   }
 
   // ---------- full line ----------
@@ -369,22 +393,17 @@ export function mountTrain(root, { go }) {
   /** Auto-play the opponent's moves until it is your turn or the line ends. */
   async function advanceLine() {
     const my = token;
-    const { line, chess } = cur;
-    const delay = SPEEDS[state.settings.speed] || SPEEDS.normal;
+    const { line } = cur;
     while (cur.ply < line.sans.length) {
       const mine = (cur.ply % 2 === 0) === (line.color === 'white');
       if (mine) {
-        const ans = chess.move(line.sans[cur.ply]);
-        chess.undo();
-        cur.answer = { from: ans.from, to: ans.to };
         cur.failed = false;
-        cur.phase = 'input';
-        board.show(chess, { movable: line.color, lastMove: cur.lastMove });
+        askFor(line.sans[cur.ply]);
         renderLine();
         return;
       }
       cur.phase = 'leadin';
-      await sleep(delay);
+      await sleep(autoplayMs());
       if (my !== token) return;
       playLineMove(line.sans[cur.ply]);
       renderLine();
@@ -395,71 +414,29 @@ export function mountTrain(root, { go }) {
     renderLine();
     await sleep(1400);
     if (my !== token) return;
-    const done = session;
-    showHome(done);
+    showHome(session);
   }
 
-  function revealLine() {
-    if (!cur || cur.mode !== 'line' || cur.phase !== 'input') return;
-    cur.failed = true;
-    board.arrows([{ ...cur.answer, brush: 'blue' }]);
-    cur.status = { kind: 'bad', text: `The move is ${cur.line.sans[cur.ply]} — play it to continue` };
-    renderLine();
-  }
-
-  function onLineMove({ from, to, promotion }, restore) {
-    const { line, chess } = cur;
-    const want = line.sans[cur.ply];
-    const my = token;
-    let mv;
-    try { mv = chess.move({ from, to, promotion }); } catch { return restore(); }
-    chess.undo();
-
-    if (mv.san === want) {
-      const clean = !cur.failed;
-      cur.phase = 'locked';
-      board.arrows([]);
-      playLineMove(want);
-      cur.step++;
-      cur.status = clean ? { kind: 'ok', text: 'Correct' } : null;
-      if (clean) {
-        session.line.clean++;
-        board.flash(mv.to, 'correct');
-        sfx.correct();
-      }
-      renderLine();
-      advanceLine();
-      return;
-    }
-
-    if (!cur.failed && getDeck().alts.get(line.steps[cur.step].posKey)?.has(mv.san)) {
-      cur.status = { kind: 'info', text: `${mv.san} is in your repertoire too — this line continues differently` };
-      renderLine();
-      setTimeout(() => { if (my === token) restore(); }, 380);
-      return;
-    }
-
+  function onLineCorrect(mv) {
+    const clean = !cur.failed;
     cur.phase = 'locked';
-    cur.failed = true;
-    board.flash(to, 'wrong');
-    board.shake();
-    sfx.wrong();
-    cur.status = { kind: 'bad', text: `Not ${mv.san} — the move is ${want}` };
+    board.arrows([]);
+    playLineMove(mv.san);
+    cur.step++;
+    cur.status = clean ? { kind: 'ok', text: 'Correct' } : null;
+    if (clean) {
+      session.line.clean++;
+      cheer(mv.to);
+    }
     renderLine();
-    setTimeout(() => {
-      if (my !== token) return;
-      cur.phase = 'input';
-      restore();
-      board.arrows([{ ...cur.answer, brush: 'blue' }]);
-      renderLine();
-    }, 560);
+    advanceLine();
   }
 
   function renderLine() {
     const { line } = cur;
     const total = line.steps.length;
-    const side = line.color === 'white' ? 'White' : 'Black';
-    panel.replaceChildren(...[
+    const side = sideName(line.color);
+    panel.replaceChildren(
       h('div.session-top',
         h('span', 'Full line'),
         h('span', cur.done ? 'Done' : `Move ${Math.min(cur.step + 1, total)} of ${total}`),
@@ -472,10 +449,10 @@ export function mountTrain(root, { go }) {
       scoresheet(line.sans.slice(0, cur.ply), { blank: cur.phase === 'input' }),
       cur.status ? h(`div.status.${cur.status.kind}`, cur.status.text) : h('div.status.idle', 'Play every one of your moves from memory.'),
       h('div.spacer'),
-      cur.phase === 'input' ? h('div.btn-row', h('button.btn.primary.big', { onclick: revealLine, disabled: cur.failed }, 'Show move'), canHover() ? h('span.hint-key', 'or press Space') : null) : null,
+      cur.phase === 'input' ? actionRow(h('button.btn.primary.big', { onclick: reveal, disabled: cur.failed }, 'Show move')) : '',
       tally(cur.step, total),
       h('div.footnote', 'Extra practice: this line does not change your review schedule.'),
-    ].filter(Boolean));
+    );
   }
 
   return () => {

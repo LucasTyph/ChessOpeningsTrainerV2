@@ -110,12 +110,3 @@ function byWeight(a, b) {
   const wb = b.weight ?? -1;
   return wb - wa || (a.type === 'unanswered' ? -1 : 0) - (b.type === 'unanswered' ? -1 : 0) || a.sans.length - b.sans.length;
 }
-
-/** 0.0312 -> "3.1%", 0.123 -> "12%", 0.0004 -> "0.04%". */
-export function percent(x) {
-  const v = x * 100;
-  if (v >= 10) return `${Math.round(v)}%`;
-  if (v >= 1) return `${v.toFixed(1).replace(/\.0$/, '')}%`;
-  if (v >= 0.01) return `${v.toFixed(2).replace(/0$/, '')}%`;
-  return '<0.01%';
-}

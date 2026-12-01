@@ -79,7 +79,7 @@ export function createBoard(el, { onUserMove }) {
       const m = opts.movable || false;
       const canMove = m === 'both' || m === turn;
       const config = {
-        fen: chess.fen(),
+        fen,
         turnColor: turn,
         check: chess.inCheck(),
         lastMove: opts.lastMove || undefined,

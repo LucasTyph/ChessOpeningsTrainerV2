@@ -1,12 +1,13 @@
 // Persistent app state (localStorage) + small helpers.
 
 import { snapshot, stampChanges } from './merge.js';
+import { readJSON, writeJSON, readText, writeText } from './storage.js';
+import { emitter } from './util.js';
 
-const KEY = 'chess-openings-trainer.v1';
 const DAY_MS = 86400000;
 const ROLLOVER_HOURS = 4; // a "day" ends at 4am, like Anki
 
-export const DEFAULT_SETTINGS = {
+const DEFAULT_SETTINGS = {
   newPerDay: 10,
   learnReps: 2,
   speed: 'normal',
@@ -58,15 +59,7 @@ function normalize(data) {
   };
 }
 
-function load() {
-  try {
-    return normalize(JSON.parse(localStorage.getItem(KEY)));
-  } catch {
-    return blank();
-  }
-}
-
-export const state = load();
+export const state = normalize(readJSON('v1'));
 let base = snapshot(state); // what was last saved, to see what changed
 
 let treeVersion = 0;
@@ -74,25 +67,19 @@ export const getTreeVersion = () => treeVersion;
 /** Call after any change to the move trees so derived cards are rebuilt. */
 export const touchTrees = () => { treeVersion++; };
 
-const saveListeners = new Set();
+const saved = emitter();
 /** fn(changed) runs after every save; `changed` is false when nothing differed. */
-export const onSave = (fn) => { saveListeners.add(fn); return () => saveListeners.delete(fn); };
+export const onSave = saved.on;
 
-function write() {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-    return true;
-  } catch {
-    return false;
-  }
-}
+const write = () => writeJSON('v1', state);
 
+/** Save the state; returns false when the browser would not store it. */
 export function save() {
   const next = snapshot(state);
   const changed = stampChanges(state.meta, base, next);
   base = next;
   const ok = write();
-  for (const fn of saveListeners) fn(changed);
+  saved.emit(changed);
   return ok;
 }
 
@@ -122,13 +109,13 @@ export function exportState() {
 
 // Set while a training session runs, so sync does not swap data underneath it.
 let busy = false;
-const idleListeners = new Set();
+const idle = emitter();
 export const isBusy = () => busy;
 export function setBusy(b) {
   busy = b;
-  if (!b) for (const fn of idleListeners) fn();
+  if (!b) idle.emit();
 }
-export const onIdle = (fn) => { idleListeners.add(fn); };
+export const onIdle = idle.on;
 
 /** Day number in local time, rolling over at 4am. */
 export function today() {
@@ -147,13 +134,11 @@ const HISTORY_DAYS = 400;
 let deviceId = null;
 
 /** A random id for this browser, so each device counts its own answers. */
-export function getDeviceId() {
-  if (deviceId) return deviceId;
-  const key = 'chess-openings-trainer.device';
-  try { deviceId = localStorage.getItem(key); } catch { /* ignore */ }
+function getDeviceId() {
+  if (!deviceId) deviceId = readText('device');
   if (!deviceId) {
     deviceId = Math.random().toString(36).slice(2, 10);
-    try { localStorage.setItem(key, deviceId); } catch { /* ignore */ }
+    writeText('device', deviceId);
   }
   return deviceId;
 }
@@ -172,15 +157,4 @@ export function daily() {
   const t = today();
   if (state.daily.day !== t) state.daily = { day: t, newCount: 0, extra: 0 };
   return state.daily;
-}
-
-export function countMoves(node) {
-  let n = 0;
-  const stack = [...node.children];
-  while (stack.length) {
-    const x = stack.pop();
-    n++;
-    for (const c of x.children) stack.push(c);
-  }
-  return n;
 }

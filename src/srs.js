@@ -5,8 +5,7 @@
 
 import { Chess } from 'chess.js';
 import { state, today, daily, getTreeVersion } from './store.js';
-
-const fenKey = (fen) => fen.split(' ').slice(0, 4).join(' ');
+import { fenKey } from './openings.js';
 
 let cache = null;
 let cacheVersion = -1;
@@ -162,10 +161,11 @@ export function pickLine(avoid = '') {
   return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
 }
 
-export const cardKind =(card) => {
-  const s = state.srs[card.key];
-  return !s ? 'new' : s.s === 'learn' ? 'learn' : 'review';
-};
+/** Where a card is in the session: 'new' | 'learn' | 'review' (young or mature). */
+export function cardKind(card) {
+  const stage = moveState(card.key);
+  return stage === 'young' || stage === 'mature' ? 'review' : stage;
+}
 
 /** First time a new move has been shown and played. */
 export function introduce(card) {

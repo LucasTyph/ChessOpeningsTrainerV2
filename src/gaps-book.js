@@ -1,4 +1,5 @@
-// Coverage gaps: opponent moves your repertoire has no answer for.
+// Gaps from the opening book: opponent moves your repertoire has no answer for.
+// (gaps-games.js ranks them from game data instead, when Lichess is connected.)
 //  - 'unanswered': an opponent move that is in your tree but has no reply from you
 //  - 'missing':    a reply known to the opening book that is not in your tree at all
 

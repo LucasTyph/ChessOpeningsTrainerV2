@@ -4,10 +4,10 @@
 // Games are kept on this device only (localStorage), trimmed to the moves
 // that matter for the opening. The usernames are settings, so they sync.
 
-import { parseMoveText } from './pgn.js';
+import { parseMoveText, stripBom } from './pgn.js';
 import { lichessAuth } from './lichess.js';
+import { readJSON, writeJSON } from './storage.js';
 
-const KEY = 'chess-openings-trainer.games';
 const MAX_PLIES = 40; // enough for any opening preparation
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -18,8 +18,7 @@ export function _setFetch(f) { fetchImpl = f; }
 
 /** { lichess: { user, games }, chesscom: { user, games }, file: { name, games }, checkedAt } */
 export function loadGames() {
-  let data = null;
-  try { data = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
+  const data = readJSON('games');
   const site = (x) => ({ user: x?.user || '', name: x?.name || '', games: Array.isArray(x?.games) ? x.games : [] });
   return { lichess: site(data?.lichess), chesscom: site(data?.chesscom), file: site(data?.file), checkedAt: data?.checkedAt || 0 };
 }
@@ -29,7 +28,7 @@ export const getGamesVersion = () => version;
 
 export function saveGames(data) {
   version++;
-  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
+  return writeJSON('games', data);
 }
 
 export const allGames = (data = loadGames()) =>
@@ -129,7 +128,7 @@ export function parsePgnGames(text, names) {
   const me = names.filter(Boolean).map((n) => n.toLowerCase());
   const games = [];
   let skipped = 0;
-  const chunks = text.replace(/^﻿/, '').replace(/\r/g, '').split(/\n\s*\n(?=\s*\[)/);
+  const chunks = stripBom(text).replace(/\r/g, '').split(/\n\s*\n(?=\s*\[)/);
   chunks.forEach((chunk, i) => {
     const tags = {};
     for (const m of chunk.matchAll(/^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm)) tags[m[1]] = m[2];

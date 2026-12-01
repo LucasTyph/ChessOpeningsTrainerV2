@@ -281,25 +281,32 @@ from the Lichess list.
 | Path | Contents |
 | --- | --- |
 | `src/main.js` | App shell and navigation |
-| `src/train.js` | Training screen and session flow |
+| `src/views/train.js` | Training screen and session flow |
+| `src/views/repertoire.js` | Repertoire editor (Moves tab, import/export) |
+| `src/views/repertoire-explore.js`, `src/views/repertoire-gaps.js` | Its Explore and Gaps tabs |
+| `src/views/games.js` | Your games screen |
+| `src/views/stats.js` | Statistics screen |
+| `src/views/settings.js` | Settings screen |
 | `src/srs.js` | Card generation, scheduling, full-line picker |
-| `src/repertoire.js` | Repertoire editor (Moves, Explore, Gaps) |
 | `src/explore.js` | Known moves for a position |
-| `src/gaps.js`, `src/gapscan.js` | Gaps from the opening book, and ranked from game data |
+| `src/gaps-book.js`, `src/gaps-games.js` | Gaps from the opening book, and ranked from game data |
 | `src/lichess.js` | Lichess connection and opening explorer, with its cache |
-| `src/games.js`, `src/yourgames.js` | Your games: fetching, comparing, and the screen |
-| `src/stats.js`, `src/statsview.js` | Statistics: calculations and the screen |
+| `src/games.js` | Your games: fetching them and comparing with the repertoire |
+| `src/stats.js` | Statistics calculations |
 | `src/openings.js`, `src/openings-data.js` | Opening book: names and known continuations |
 | `src/pgn.js` | PGN import and export, typed moves |
+| `src/tree.js` | Move tree helpers |
 | `src/board.js` | Board wrapper around chessground |
 | `src/sound.js`, `src/sounds/` | Sound effects and the Lichess piece sounds |
 | `src/store.js` | Saved state, settings and answer history |
+| `src/storage.js` | Everything kept in the browser's storage, and safe access to it |
 | `src/merge.js` | Change tracking and merging two copies of the data |
 | `src/sync.js`, `src/sync-config.js` | Sign-in and sync with Supabase |
 | `src/install.js` | Installing as an app |
 | `src/theme.js` | Light and dark theme |
+| `src/ui.js`, `src/format.js`, `src/util.js` | DOM helpers and dialogs, text formatting, small shared helpers |
+| `src/style.css` | Styles |
 | `fonts/` | Newsreader and IBM Plex Mono (with their licences) |
-| `src/settings.js`, `src/ui.js`, `src/style.css` | Settings screen, UI helpers, styles |
 | `supabase/schema.sql` | Database table and access rule for sync |
 | `build.mjs` | Build script |
 | `scripts/` | Local server, icon drawing, opening book generator |

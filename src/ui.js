@@ -13,7 +13,7 @@ export function h(spec, attrs, ...children) {
     if (v === null || v === undefined || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'value') el.value = v;
-    else if (k === 'checked' || k === 'disabled') el[k] = !!v;
+    else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
     else el.setAttribute(k, v === true ? '' : v);
   }
   const add = (c) => {
@@ -25,7 +25,27 @@ export function h(spec, attrs, ...children) {
   return el;
 }
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** True on devices with a mouse, where hover effects and key hints make sense. */
+export const canHover = () => window.matchMedia?.('(hover: hover)').matches;
+
+/** Calls `fn` when Enter is pressed: use as `onkeydown: onEnter(fn)`. */
+export const onEnter = (fn) => (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  fn();
+};
+
+/** A row of buttons where one is chosen: `options` is [[value, label], …]. */
+export function segmented(options, current, pick) {
+  return h('div.seg', options.map(([value, label]) =>
+    h(`button.seg-btn${current === value ? '.on' : ''}`, { 'aria-pressed': String(current === value), onclick: () => pick(value) }, label)));
+}
+
+/** A drop-down list: `options` is [[value, label], …]. */
+export function select(options, current, pick) {
+  return h('select.input', { onchange: (e) => pick(e.target.value) },
+    options.map(([value, label]) => h('option', { value, selected: current === value }, label)));
+}
 
 /**
  * Show a modal. `build(close)` returns the body node. Resolves with whatever
@@ -122,11 +142,4 @@ export function tally(done, total) {
   if (total > 40) return h('div.progress', { 'aria-label': `${done} of ${total} done` }, h('div.progress-bar', { style: `width:${Math.round((done / Math.max(1, total)) * 100)}%` }));
   return h('div.ticks', { 'aria-label': `${done} of ${total} done` },
     Array.from({ length: total }, (_, i) => h(`span.tick${i < done ? '.done' : ''}`)));
-}
-
-/** "1. e4 e5 2. Nf3" from a list of SANs. */
-export function formatLine(sans) {
-  const parts = [];
-  sans.forEach((san, i) => parts.push(i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san));
-  return parts.join(' ');
 }

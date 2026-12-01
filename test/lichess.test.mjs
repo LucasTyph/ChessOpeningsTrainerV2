@@ -54,7 +54,8 @@ async function fakeFetch(url, init = {}) {
 }
 
 const L = await import('../src/lichess.js');
-const { knownMoves, exploreRows, compact } = await import('../src/explore.js');
+const { knownMoves, exploreRows } = await import('../src/explore.js');
+const { compact } = await import('../src/format.js');
 L._setTesting({ fetch: fakeFetch, cache: new Map() });
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const settings = { explorerDb: 'lichess', ratings: [1600, 1800, 2000], speeds: ['blitz', 'rapid'] };
@@ -123,7 +124,7 @@ lichess.down = false;
 
 // token revoked on lichess.org
 lichess.valid.delete('lip_personal123');
-await assert.rejects(L.explore(START, { ...settings, speeds: ['bullet'] }), (e) => e.kind === 'auth');
+await assert.rejects(L.explore(START, { ...settings, speeds: ['bullet'] }), /connect again in Settings/);
 
 // ---------- disconnect: a pasted token is only forgotten ----------
 lichess.valid.add('lip_personal123');

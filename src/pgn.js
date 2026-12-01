@@ -1,10 +1,30 @@
 // PGN import (with variations and comments) and export for move trees.
-// A tree is { children: [ { san, children, comment? } ] }.
+// A tree is { children: [ { san, children, comment? } ] } (see tree.js).
 
 import { Chess } from 'chess.js';
+import { addChild } from './tree.js';
+import { sideName } from './format.js';
 
-const RESULTS = new Set(['1-0', '0-1', '1/2-1/2', '*']);
+const RESULT_RE = /^(1-0|0-1|1\/2-1\/2|½-½|\*)$/;
 const HEADER_RE = /\[\s*(\w+)\s*"((?:[^"\\]|\\.)*)"\s*\]/y;
+
+/** Text without a leading byte order mark (files saved by some Windows editors). */
+export const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
+/**
+ * A move as written in a PGN or typed in, made ready for chess.js: without
+ * its move number ("12." or "12..."), !? marks, and with 0-0 written O-O.
+ * Returns '' for words that are not moves (numbers, $ annotations).
+ */
+function cleanMoveWord(word) {
+  const w = word
+    .replace(/^\d+\.+/, '')
+    .replace(/^\.+/, '')
+    .replace(/[!?]+$/, '')
+    .replace(/^0-0-0/, 'O-O-O')
+    .replace(/^0-0/, 'O-O');
+  return !w || w[0] === '$' || /^\d+$/.test(w) ? '' : w;
+}
 
 function tokenize(text) {
   const games = [];
@@ -44,21 +64,14 @@ function tokenize(text) {
     if (ch === '(' || ch === ')') { game().tokens.push({ t: ch }); i++; continue; }
     let j = i;
     while (j < n && !/[\s(){};]/.test(text[j])) j++;
-    let word = text.slice(i, j);
+    const word = text.slice(i, j);
     i = j;
-    if (RESULTS.has(word)) { cur = null; continue; }
-    if (word[0] === '$') continue;
-    word = castle(word).replace(/^\d+\.+/, '').replace(/^\.+/, '');
-    if (/^\d+$/.test(word)) continue;
-    word = word.replace(/[!?]+$/, '');
-    if (!word) continue;
-    word = word.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
-    game().tokens.push({ t: 'm', v: word });
+    if (RESULT_RE.test(word)) { cur = null; continue; }
+    const move = cleanMoveWord(word);
+    if (move) game().tokens.push({ t: 'm', v: move });
   }
   return games;
 }
-
-const castle = (w) => w.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
 
 /**
  * Read typed moves such as "1. e4 e5 2. Nf3" or "Nf3 Nc6 Bb5".
@@ -66,15 +79,9 @@ const castle = (w) => w.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
  * words are the move texts with numbers, results and annotations removed.
  */
 export function parseMoveText(text) {
-  const clean = text.replace(/^﻿/, '').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
+  const clean = stripBom(text).replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
   const fromStart = /^\s*1\s*\.(?!\.)/.test(clean);
-  const words = [];
-  for (let word of clean.split(/\s+/)) {
-    if (/^(1-0|0-1|1\/2-1\/2|½-½|\*)$/.test(word)) continue;
-    word = castle(castle(word).replace(/^\d+\.+/, '').replace(/^\.+/, '').replace(/[!?]+$/, ''));
-    if (!word || word[0] === '$' || /^\d+$/.test(word)) continue;
-    words.push(word);
-  }
+  const words = clean.split(/\s+/).filter((w) => !RESULT_RE.test(w)).map(cleanMoveWord).filter(Boolean);
   return { fromStart, words };
 }
 
@@ -103,20 +110,12 @@ export function addMoves(node, chess, words) {
   return { nodes, added, error: null };
 }
 
-function addChild(parent, san) {
-  let child = parent.children.find((c) => c.san === san);
-  if (child) return { child, added: false };
-  child = { san, children: [] };
-  parent.children.push(child);
-  return { child, added: true };
-}
-
 /**
  * Merge every game in `text` into `tree`.
  * Returns { games, added, errors: [string] }.
  */
 export function importPgn(text, tree) {
-  const games = tokenize(text.replace(/^﻿/, ''));
+  const games = tokenize(stripBom(text));
   const startFen = new Chess().fen();
   let added = 0;
   let used = 0;
@@ -213,7 +212,7 @@ function wrap(words, width = 80) {
 export function exportPgn(tree, color) {
   const d = new Date();
   const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-  const name = color === 'white' ? 'White' : 'Black';
+  const name = sideName(color);
   const headers = [
     ['Event', `${name} repertoire`],
     ['Site', 'Chess Openings Trainer'],

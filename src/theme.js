@@ -2,18 +2,17 @@
 // device, since a phone and a computer are often set up differently; 'auto'
 // follows the system setting.
 
-const KEY = 'chess-openings-trainer.theme';
-const COLORS = { light: '#f4f1ea', dark: '#1a1815' }; // page background, for the browser bar
+import { readText, writeText } from './storage.js';
+import { emitter } from './util.js';
+
+/** Page background per theme, for the browser bar (and build.mjs). Matches --bg in style.css. */
+export const THEME_COLORS = { light: '#f4f1ea', dark: '#1a1815' };
 const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-const listeners = new Set();
+const changes = emitter();
 
 export function themePref() {
-  try {
-    const v = localStorage.getItem(KEY);
-    return v === 'light' || v === 'dark' ? v : 'auto';
-  } catch {
-    return 'auto';
-  }
+  const v = readText('theme');
+  return v === 'light' || v === 'dark' ? v : 'auto';
 }
 
 export const resolvedTheme = () => {
@@ -30,21 +29,19 @@ export function applyTheme() {
     meta.name = 'theme-color';
     document.head.append(meta);
   }
-  meta.content = COLORS[t];
-  for (const fn of listeners) fn(t);
+  meta.content = THEME_COLORS[t];
+  changes.emit(t);
 }
 
+/** Storage may be blocked; the theme still switches for this visit. */
 export function setThemePref(pref) {
-  try {
-    if (pref === 'auto') localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, pref);
-  } catch { /* storage blocked: still switch for this visit */ }
+  writeText('theme', pref === 'auto' ? null : pref);
   applyTheme();
 }
 
 /** Flip between light and dark (from whatever is showing now). */
 export const toggleTheme = () => setThemePref(resolvedTheme() === 'dark' ? 'light' : 'dark');
 
-export const onThemeChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const onThemeChange = changes.on;
 
 if (media) media.addEventListener?.('change', () => { if (themePref() === 'auto') applyTheme(); });

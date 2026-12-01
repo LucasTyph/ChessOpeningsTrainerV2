@@ -89,7 +89,6 @@ a { color: var(--text); }
 a:hover { color: var(--mark); }
 .muted { color: var(--muted); }
 .spacer { flex: 1; }
-.mono { font-family: var(--mono); }
 .bad-text { color: var(--bad); }
 .warn-text { color: var(--warn); }
 

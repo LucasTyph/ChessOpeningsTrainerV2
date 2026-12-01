@@ -1,20 +1,21 @@
 // Installing the website as an app. Chrome (and Edge) announce when the page
 // can be installed; the event is kept so a button can open the install dialog.
 
+import { emitter } from './util.js';
+
 let deferred = null;
-const listeners = new Set();
-const changed = () => { for (const fn of listeners) fn(); };
+const changes = emitter();
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); // show our own button instead of the browser's mini bar
     deferred = e;
-    changed();
+    changes.emit();
   });
-  window.addEventListener('appinstalled', () => { deferred = null; changed(); });
+  window.addEventListener('appinstalled', () => { deferred = null; changes.emit(); });
 }
 
-export const onInstallChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+export const onInstallChange = changes.on;
 
 /** 'installed' (running as the app), 'available' (button can install), 'file' or 'manual'. */
 export function installState() {
@@ -30,7 +31,7 @@ export async function promptInstall() {
   deferred = null;
   e.prompt();
   const { outcome } = await e.userChoice;
-  changed();
+  changes.emit();
   return outcome === 'accepted';
 }
 

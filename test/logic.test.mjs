@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } };
 
-const { state, touchTrees, today, countMoves } = await import('../src/store.js');
+const { state, touchTrees, today } = await import('../src/store.js');
+const { countMoves } = await import('../src/tree.js');
 const { importPgn, exportPgn } = await import('../src/pgn.js');
 const { getDeck, getToday, buildQueue, introduce, grade, allowMoreNew } = await import('../src/srs.js');
 const { SAMPLE_WHITE, SAMPLE_BLACK } = await import('../src/sample.js');
@@ -39,6 +40,10 @@ assert.equal(r.errors.length, 1);
 assert.equal(t.children.length, 2);
 assert.equal(t.children[0].children[0].children[0].comment, 'dev');
 assert.equal(countMoves(t), 8 + 4);
+
+// a draw written ½-½, and a byte order mark at the start, are not taken for moves
+r = importPgn('﻿1. e4 e5 2. Nf3 ½-½', { children: [] });
+assert.deepEqual([r.games, r.added, r.errors.length], [1, 3, 0]);
 
 // --- deck ---
 touchTrees();
@@ -108,7 +113,7 @@ assert.equal(moveState(main.steps[0].key), 'mature');
 assert.equal(moveState(main.steps[3].key), 'new');
 
 // --- coverage gaps ---
-const { findGaps } = await import('../src/gaps.js');
+const { findGaps } = await import('../src/gaps-book.js');
 const gaps = findGaps('white');
 const caro = gaps.find((x) => x.type === 'missing' && x.sans.join(' ') === 'e4' && x.san === 'c6');
 assert.ok(caro && /Caro-Kann/.test(caro.name) && caro.common, 'Caro-Kann is a common gap after 1. e4');

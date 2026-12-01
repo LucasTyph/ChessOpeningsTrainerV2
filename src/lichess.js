@@ -3,12 +3,14 @@
 // neither part of the saved state nor synced.
 
 import { fenKey } from './openings.js';
+import { readJSON, writeJSON } from './storage.js';
+import { emitter, sleep, servedFromWeb } from './util.js';
 
 const LICHESS = 'https://lichess.org';
 const EXPLORER = 'https://explorer.lichess.ovh';
 const CLIENT_ID = 'chess-openings-trainer';
-const AUTH_KEY = 'chess-openings-trainer.lichess';
-const PENDING_KEY = 'chess-openings-trainer.lichess-pending';
+const AUTH_KEY = 'lichess';
+const PENDING_KEY = 'lichess-pending';
 const CACHE_DAYS = 30;
 const GAP_MS = 250; // minimum time between explorer requests
 
@@ -22,23 +24,16 @@ export function _setTesting({ fetch: f, cache } = {}) {
   if (cache) memCache = cache;
 }
 
-function read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
-function write(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch { /* ignore */ } }
-
-const listeners = new Set();
-export const onLichessChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-const changed = () => { for (const fn of listeners) fn(); };
+const changes = emitter();
+export const onLichessChange = changes.on;
 
 /** { token, user, via: 'oauth' | 'pasted', expires } or null. */
 export function lichessAuth() {
-  const a = read(AUTH_KEY);
+  const a = readJSON(AUTH_KEY);
   if (!a || !a.token) return null;
   if (a.expires && a.expires < Date.now()) return null;
   return a;
 }
-
-/** Signing in through lichess.org needs the app served from a web address. */
-export const canRedirect = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomString = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -49,7 +44,7 @@ export async function startLichessLogin() {
   const verifier = randomString(48);
   const state = randomString(16);
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-  write(PENDING_KEY, { verifier, state, redirect: redirectUri(), at: Date.now() });
+  writeJSON(PENDING_KEY, { verifier, state, redirect: redirectUri(), at: Date.now() });
   const q = new URLSearchParams({
     response_type: 'code', client_id: CLIENT_ID, redirect_uri: redirectUri(),
     code_challenge_method: 'S256', code_challenge: challenge, state,
@@ -62,17 +57,17 @@ export async function startLichessLogin() {
  * Returns 'connected', 'denied', 'failed' or null when there was nothing to do.
  */
 export async function finishLichessLogin() {
-  if (!canRedirect()) return null;
+  if (!servedFromWeb()) return null;
   const params = new URLSearchParams(location.search);
   const code = params.get('code');
   const error = params.get('error');
   const state = params.get('state');
   if (!code && !error) return null;
-  const pending = read(PENDING_KEY);
+  const pending = readJSON(PENDING_KEY);
   // Clean the address bar either way.
   history.replaceState(null, '', location.pathname + location.hash);
   if (!pending || pending.state !== state) return null;
-  write(PENDING_KEY, null);
+  writeJSON(PENDING_KEY, null);
   if (error) return 'denied';
   try {
     const res = await fetchImpl(`${LICHESS}/api/token`, {
@@ -86,11 +81,11 @@ export async function finishLichessLogin() {
     if (!res.ok) return 'failed';
     const tok = await res.json();
     const user = await accountName(tok.access_token);
-    write(AUTH_KEY, {
+    writeJSON(AUTH_KEY, {
       token: tok.access_token, user, via: 'oauth',
       expires: tok.expires_in ? Date.now() + tok.expires_in * 1000 : null,
     });
-    changed();
+    changes.emit();
     return 'connected';
   } catch {
     return 'failed';
@@ -109,15 +104,15 @@ export async function useLichessToken(token) {
   const t = token.trim();
   if (!/^[\w-]{10,}$/.test(t)) throw new Error('That does not look like a Lichess token');
   const user = await accountName(t);
-  write(AUTH_KEY, { token: t, user, via: 'pasted', expires: null });
-  changed();
+  writeJSON(AUTH_KEY, { token: t, user, via: 'pasted', expires: null });
+  changes.emit();
   return user;
 }
 
 export async function disconnectLichess() {
   const a = lichessAuth();
-  write(AUTH_KEY, null);
-  changed();
+  writeJSON(AUTH_KEY, null);
+  changes.emit();
   // A token this app created is revoked; a pasted one may be used elsewhere, so it is only forgotten.
   if (a && a.via === 'oauth') {
     try { await fetchImpl(`${LICHESS}/api/token`, { method: 'DELETE', headers: { Authorization: `Bearer ${a.token}` } }); } catch { /* offline */ }
@@ -201,13 +196,12 @@ export async function clearExplorerCache() {
 let queue = Promise.resolve();
 let lastAt = 0;
 let pausedUntil = 0;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function queued(fn) {
   const run = queue.then(async () => {
     const now = Date.now();
     const delay = Math.max(lastAt + GAP_MS, pausedUntil) - now;
-    if (delay > 0) await wait(delay);
+    if (delay > 0) await sleep(delay);
     lastAt = Date.now();
     return fn();
   });
@@ -215,18 +209,14 @@ function queued(fn) {
   return run;
 }
 
-export class ExplorerError extends Error {
-  constructor(message, kind) { super(message); this.kind = kind; }
-}
-
 /**
  * Explorer data for a position under the given settings:
  * { total, moves: [{ san, n, white, draws, black }], opening, cached }.
- * Throws ExplorerError ('auth' | 'offline' | 'busy' | 'failed').
+ * Throws an Error whose message can be shown as it is.
  */
 export async function explore(fen, settings) {
   const auth = lichessAuth();
-  if (!auth) throw new ExplorerError('Not connected to Lichess', 'auth');
+  if (!auth) throw new Error('Not connected to Lichess');
   const query = explorerQuery(settings, fen);
   const key = explorerQuery(settings, fenKey(fen)); // move counters do not matter
   const hit = await cacheGet(key);
@@ -234,7 +224,7 @@ export async function explore(fen, settings) {
   if (fresh) return { ...hit.data, cached: true };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     if (hit) return { ...hit.data, cached: true };
-    throw new ExplorerError('Offline', 'offline');
+    throw new Error('Offline');
   }
 
   let res;
@@ -242,17 +232,17 @@ export async function explore(fen, settings) {
     res = await queued(() => fetchImpl(`${EXPLORER}/${query}`, { headers: { Authorization: `Bearer ${auth.token}` } }));
   } catch {
     if (hit) return { ...hit.data, cached: true };
-    throw new ExplorerError('Could not reach Lichess', 'offline');
+    throw new Error('Could not reach Lichess');
   }
-  if (res.status === 401) throw new ExplorerError('Lichess no longer accepts the saved token; connect again in Settings', 'auth');
+  if (res.status === 401) throw new Error('Lichess no longer accepts the saved token; connect again in Settings');
   if (res.status === 429) {
     pausedUntil = Date.now() + 60000;
     if (hit) return { ...hit.data, cached: true };
-    throw new ExplorerError('Lichess asked to slow down; try again in a minute', 'busy');
+    throw new Error('Lichess asked to slow down; try again in a minute');
   }
   if (!res.ok) {
     if (hit) return { ...hit.data, cached: true };
-    throw new ExplorerError(`Lichess answered ${res.status}`, 'failed');
+    throw new Error(`Lichess answered ${res.status}`);
   }
   const raw = await res.json();
   const data = {

@@ -9,6 +9,7 @@ const ROLLOVER_HOURS = 4; // a "day" ends at 4am, like Anki
 
 const DEFAULT_SETTINGS = {
   newPerDay: 10,
+  newCutoff: 1, // % of your games below which a line counts as uncommon, for the order of new moves
   learnReps: 2,
   speed: 'normal',
   sound: true,

@@ -313,6 +313,8 @@ export function mountSettings(root, { go }) {
     h('div.card',
       h('div.card-title', 'Training'),
       row('New moves per day', 'How many unseen moves are introduced each day.', number('newPerDay', 0, 200)),
+      row('Common lines first', 'With Lichess connected, new moves come line by line, most common first. A line pauses at the first move met in fewer than this share of your games, unless it ends in checkmate; the rarer moves come once every common one has been started.',
+        h('div.num-pct', number('newCutoff', 1, 20), '%')),
       row('Correct answers to learn a move', 'A new move must be played right this many times before it is scheduled for tomorrow.', number('learnReps', 1, 5)),
       row('Auto-play speed', 'How quickly the line is played out before your move.', speed),
     ),

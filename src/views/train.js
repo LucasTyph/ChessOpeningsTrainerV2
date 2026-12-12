@@ -2,6 +2,7 @@
 
 import { Chess } from 'chess.js';
 import { state, save, touchTrees, setBusy, recordAnswer } from '../store.js';
+import { onNewOrderChange } from '../neworder.js';
 import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from '../srs.js';
 import { lookup, nameForLine, splitName } from '../openings.js';
 import { countMoves } from '../tree.js';
@@ -55,11 +56,16 @@ export function mountTrain(root, { go }) {
   };
   document.addEventListener('keydown', onKey);
 
+  // Game data for the order of new moves arrives in the background; keep the overview current.
+  let homeFinished = null;
+  const offOrder = onNewOrderChange(() => { if (!session && !cur) showHome(homeFinished); });
+
   showHome();
 
   // ---------- overview ----------
 
   function showHome(finished = null) {
+    homeFinished = finished;
     token++;
     session = null;
     cur = null;
@@ -124,6 +130,7 @@ export function mountTrain(root, { go }) {
         h('span', `${plural(t.total, 'move')} to know`),
         h('span.dot', '·'),
         h('span', `${t.unseenTotal} not started`),
+        t.unseenCommon === null || !t.unseenTotal ? null : h('span', ` (${t.unseenCommon} in common lines)`),
         h('br'),
         h('span', `White tree ${countMoves(state.trees.white)} · Black tree ${countMoves(state.trees.black)}`),
       ),
@@ -459,6 +466,7 @@ export function mountTrain(root, { go }) {
     token++;
     setBusy(false);
     document.removeEventListener('keydown', onKey);
+    offOrder();
     board.destroy();
   };
 }

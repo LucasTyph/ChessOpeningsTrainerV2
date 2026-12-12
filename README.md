@@ -57,6 +57,15 @@ plays the line out to your turn, and you answer by making the move.
   at one day.
 - **Daily limit**: 10 new moves a day by default. When you are done for the
   day, you can ask for a few more.
+- **Common lines first.** With a Lichess account connected, new moves come
+  line by line, starting with the line you are most likely to meet. A line is
+  followed down its most common branch until it reaches an opponent move
+  you would meet in fewer than 1 in 100 of your games with that colour; then
+  the next most common line starts. A line that ends in checkmate is taught
+  to the mate, however rare. The rarer moves come only once every common one
+  has been started, again most common line first, each to its end. The chances
+  come from the game database chosen in Settings, the same way as for gaps.
+  Without Lichess, new moves come in the order of your repertoire.
 - If you play a different move that is also in your repertoire for that
   position, it is not counted as a mistake; the app asks for the other one.
 - **One full line per session.** After the last card, the app picks one line
@@ -169,6 +178,7 @@ are added up.
 | --- | --- | --- |
 | Theme | Auto | Light (paper), dark (ink) or follow the device; the sun/moon button in the header switches too. Kept per device |
 | New moves per day | 10 | How many unseen moves are introduced each day |
+| Common lines first | 1% | Below this share of your games a line counts as rare, and its moves wait until the common ones are started |
 | Correct answers to learn a move | 2 | Times a new move must be played right before it is scheduled |
 | Auto-play speed | Normal | How fast the line is played out before your move |
 | Sound effects, volume | On | All sounds on or off, and how loud |
@@ -288,6 +298,7 @@ from the Lichess list.
 | `src/views/stats.js` | Statistics screen |
 | `src/views/settings.js` | Settings screen |
 | `src/srs.js` | Card generation, scheduling, full-line picker |
+| `src/neworder.js` | The order of new moves, from game data |
 | `src/explore.js` | Known moves for a position |
 | `src/gaps-book.js`, `src/gaps-games.js` | Gaps from the opening book, and ranked from game data |
 | `src/lichess.js` | Lichess connection and opening explorer, with its cache |

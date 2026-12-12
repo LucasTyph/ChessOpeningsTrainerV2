@@ -6,11 +6,17 @@
 import { Chess } from 'chess.js';
 import { state, today, daily, getTreeVersion } from './store.js';
 import { fenKey } from './openings.js';
+import { orderNew, ensureFrequencies, shareOf, hasFreqData, getFreqVersion } from './neworder.js';
 
 let cache = null;
 let cacheVersion = -1;
 
-/** All cards derived from the two repertoire trees, in PGN order. */
+/**
+ * All cards derived from the two repertoire trees, in PGN order. Each card
+ * also has `paths`: for every way the tree reaches it, the opponent moves
+ * on the way ({ key, fen, san }); `next`: the keys of your moves that can
+ * follow it; and `mate`: true when a line through it ends in checkmate.
+ */
 export function getDeck() {
   if (cache && cacheVersion === getTreeVersion()) return cache;
   const cards = [];
@@ -22,24 +28,31 @@ export function getDeck() {
     const chess = new Chess();
     const path = [];
     const steps = [];
+    const opps = [];
     const walk = (node) => {
       const mine = (chess.turn() === 'w') === (color === 'white');
-      const posKey = mine ? `${color}|${fenKey(chess.fen())}` : null;
-      if (!node.children.length && steps.length) lines.push({ color, sans: path.slice(), steps: steps.slice() });
+      const fen = chess.fen();
+      const posKey = mine ? `${color}|${fenKey(fen)}` : null;
+      if (!node.children.length && steps.length) {
+        lines.push({ color, sans: path.slice(), steps: steps.slice() });
+        if (chess.isCheckmate()) for (const st of steps) byKey.get(st.key).mate = true;
+      }
       for (const child of node.children) {
         if (mine) {
           if (!alts.has(posKey)) alts.set(posKey, new Set());
           alts.get(posKey).add(child.san);
           const key = `${posKey}|${child.san}`;
           keyOf.set(child, key);
+          if (steps.length) byKey.get(steps[steps.length - 1].key).next.add(key);
           steps.push({ ply: path.length, key, posKey });
-          const known = byKey.get(key);
-          if (!known) {
-            const card = { key, color, posKey, san: child.san, path: path.slice(), comment: child.comment || '' };
+          let card = byKey.get(key);
+          if (!card) {
+            card = { key, color, posKey, san: child.san, path: path.slice(), comment: child.comment || '', paths: [], next: new Set(), mate: false };
             byKey.set(key, card);
             cards.push(card);
-          } else if (!known.comment && child.comment) known.comment = child.comment;
-        }
+          } else if (!card.comment && child.comment) card.comment = child.comment;
+          card.paths.push(opps.slice());
+        } else opps.push({ key: fenKey(fen), fen, san: child.san });
         let ok = true;
         try { chess.move(child.san); } catch { ok = false; }
         if (ok) {
@@ -49,6 +62,7 @@ export function getDeck() {
           chess.undo();
         }
         if (mine) steps.pop();
+        else opps.pop();
       }
     };
     walk(state.trees[color]);
@@ -78,30 +92,54 @@ function zipColors(cards) {
   return out;
 }
 
+let orderCache = null;
+
+/**
+ * The cards in the order new moves are introduced (see neworder.js), and
+ * which of them are common; `common` is null without game data.
+ */
+export function newMoveOrder() {
+  const deck = getDeck();
+  ensureFrequencies(deck, getTreeVersion());
+  const cutoff = (state.settings.newCutoff ?? 1) / 100;
+  const key = `${getTreeVersion()}|${getFreqVersion()}|${cutoff}|${hasFreqData()}`;
+  if (orderCache && orderCache.key === key) return orderCache;
+  const res = hasFreqData() ? orderNew(deck.cards, shareOf, cutoff) : { order: deck.cards, common: null };
+  orderCache = { key, ...res };
+  return orderCache;
+}
+
 /** What is there to do today. */
 export function getToday() {
   const { cards } = getDeck();
+  const { order, common } = newMoveOrder();
   const t = today();
   const d = daily();
   const learning = [];
   const reviews = [];
-  const unseen = [];
   let nextDue = null;
   let nextDueCount = 0;
   for (const c of cards) {
     const s = state.srs[c.key];
-    if (!s) unseen.push(c);
-    else if (s.s === 'learn') learning.push(c);
+    if (!s) continue;
+    if (s.s === 'learn') learning.push(c);
     else if (s.due <= t) reviews.push(c);
     else if (nextDue === null || s.due < nextDue) { nextDue = s.due; nextDueCount = 1; }
     else if (s.due === nextDue) nextDueCount++;
   }
+  const unseen = order.filter((c) => !state.srs[c.key]);
+  // Common moves first (both colours), then the rest.
+  const commonLeft = common ? unseen.filter((c) => common.has(c.key)) : null;
+  const queue = common
+    ? [...zipColors(commonLeft), ...zipColors(unseen.filter((c) => !common.has(c.key)))]
+    : zipColors(unseen);
   const allowance = Math.max(0, state.settings.newPerDay + d.extra - d.newCount);
-  const fresh = zipColors(unseen).slice(0, allowance);
+  const fresh = queue.slice(0, allowance);
   return {
     total: cards.length,
     learning, reviews, fresh,
     unseenTotal: unseen.length,
+    unseenCommon: commonLeft ? commonLeft.length : null,
     nextDueIn: nextDue === null ? null : nextDue - t,
     nextDueCount,
   };

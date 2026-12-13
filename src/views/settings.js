@@ -10,7 +10,7 @@ import { themePref, setThemePref, onThemeChange } from '../theme.js';
 import { servedFromWeb } from '../util.js';
 import { h, confirmDialog, toast, download, pickFiles, segmented, select, onEnter } from '../ui.js';
 
-const WEBSITE = 'https://lucastyph.github.io/ChessOpeningsTrainerV2/';
+const WEBSITE = 'https://xadrez.amww.com.br/';
 
 export function mountSettings(root, { go }) {
   const s = state.settings;

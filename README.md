@@ -4,7 +4,7 @@ Learn and keep your opening repertoire with spaced repetition, the way Anki
 schedules flashcards. The app plays each line out on a real board up to your
 turn, and you answer by making the move.
 
-**Open it:** <https://lucastyph.github.io/ChessOpeningsTrainerV2/>
+**Open it:** <https://xadrez.amww.com.br/>
 
 It runs in the browser, installs as an app on a phone, and works offline. No
 account is needed: your repertoire and progress are kept in your browser.
@@ -233,8 +233,9 @@ sent. Everything else in the app works without an account.
 
 **To sync your own devices**, use your own copy:
 
-1. Fork this repository and turn on GitHub Pages for it (Settings → Pages,
-   branch `main`, folder `/`).
+1. Fork this repository, delete the `CNAME` file (it holds this site's own
+   domain), and turn on GitHub Pages for it (Settings → Pages, branch
+   `main`, folder `/`).
 2. Create a free Supabase project and connect it, following
    [docs/sync-setup.md](docs/sync-setup.md): run
    [`supabase/schema.sql`](supabase/schema.sql), add yourself as the only

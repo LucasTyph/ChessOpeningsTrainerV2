@@ -10,6 +10,7 @@ It runs in the browser, installs as an app on a phone, and works offline. No
 account is needed: your repertoire and progress are kept in your browser.
 
 - Spaced repetition for every move you play, White and Black mixed
+- New moves taught most common line first, from real game numbers
 - A move tree editor with PGN import and export
 - **Explore**: the moves played in each position, with real game numbers from
   Lichess
@@ -23,8 +24,9 @@ account is needed: your repertoire and progress are kept in your browser.
 
 ## Getting started
 
-There are three ways to use it. They keep separate progress, so pick one per
-device (backups move data between them).
+There are three ways to use it. On one device the website and the installed
+app share their data; the downloaded file keeps its own. Sync, or a backup
+file, moves data between them.
 
 | | Website | Installed app (phone or computer) | Downloaded file |
 | --- | --- | --- | --- |
@@ -38,8 +40,7 @@ device (backups move data between them).
 ⋮ menu, tap **Add to home screen**, then **Install**. The app appears on your
 home screen, opens full screen and works offline. On an iPhone: in Safari,
 Share → Add to Home Screen. On a computer, Chrome and Edge show an install
-icon in the address bar. The installed app and the website share the same
-data on that device.
+icon in the address bar.
 
 **First steps.** Add some lines in the **Repertoire** tab (or press **Try a
 sample repertoire** on the Train screen), then go to **Train**.
@@ -68,6 +69,10 @@ plays the line out to your turn, and you answer by making the move.
   Without Lichess, new moves come in the order of your repertoire.
 - If you play a different move that is also in your repertoire for that
   position, it is not counted as a mistake; the app asks for the other one.
+- **A move belongs to a position, not a line.** When two lines reach the same
+  position (a transposition), your move there is one card: learning it in
+  one line counts for the other, and it is always asked in the line where it
+  first appears in your repertoire.
 - **One full line per session.** After the last card, the app picks one line
   and has you play all of your moves in it from move 1. It stops before the
   first move you have not started learning, and does not change the review
@@ -89,7 +94,7 @@ with three views.
 - **Delete move** removes the selected move and everything after it; **Make
   main** promotes a sideline.
 - A **note** on a move is shown after you answer it in training.
-- **Progress dots** on your moves: new (grey ring), learning (orange), young
+- **Progress dots** on your moves: new (grey ring), learning (amber), young
   (green ring), mature (solid green: reviewed at intervals of three weeks or
   more).
 - Arrow keys step through the tree on a computer.
@@ -151,7 +156,8 @@ played on average, plus three lists sorted by number of games:
 
 - **Forgot**: you played something other than your prepared move. The board
   shows your preparation in green and what you played in red. **Review now**
-  puts the move into today's training.
+  puts the move into today's training; a move you had not started yet is
+  first shown with its arrow, like any new move.
 - **Surprises**: opponent moves that are not in your repertoire. **Add an
   answer** opens the position in the Repertoire screen.
 - **No answer**: opponent moves you added but never answered. **Add** puts in
@@ -184,12 +190,14 @@ are added up.
 | Sound effects, volume | On | All sounds on or off, and how loud |
 | Piece sounds | Lichess SFX | Sound for each move: Lichess SFX, Lichess Piano or off |
 | Sync | | Sign in to sync (see below) |
-| Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore and Gaps count |
+| Game database | Lichess players, 1600–2199, blitz/rapid/classical | Which games Explore, Gaps and the order of new moves count |
 | Common replies | 5% | In Gaps, how often a reply must be played to count as common |
 | Lines to check | 1% | Gaps skips lines you reach in less of your games |
+| Saved answers | | Clear the Lichess answers saved on this device |
 | Lichess / Chess.com username | none | Whose games Your games checks |
 | Games to check | 100 | How many recent games per site |
 | Backup | | Export everything to a `.json` file, or restore one |
+| Reset progress, Erase everything | | Forget the review history but keep the repertoire, or delete everything |
 | App | | Install button, or how to install |
 
 ## Your data
@@ -212,7 +220,7 @@ The app only contacts other services when you use a feature that needs them:
   and Gaps), and when checking your Lichess games
 - **api.chess.com**: when checking your Chess.com games
 - **Supabase**: only when signed in to sync
-- **GitHub Pages**: serves the app itself
+- **GitHub Pages**: serves the app itself, at xadrez.amww.com.br
 
 ## Sync between devices
 
@@ -248,9 +256,8 @@ public: the database's row-level security rule is what keeps each account's
 data private. Never put the secret key there.
 
 **Limits of Supabase's free plan:** its built-in email sends at most 2
-sign-in emails per hour per project, and only to the addresses of the project's
-team (you);
-a sign-in lasts until you sign out, so this rarely matters. A free project
+sign-in emails per hour per project, and only to the project team's own
+addresses (yours). A sign-in lasts until you sign out, so this rarely matters. A free project
 that gets no requests for a week is paused; using the app keeps it awake, and
 a paused project can be resumed from the Supabase dashboard.
 
@@ -265,6 +272,10 @@ a paused project can be resumed from the Supabase dashboard.
   unless the `fonts/` folder sits next to it.
 - Sync merges by the time of each change, so devices with a badly wrong clock
   can let an older change win.
+- The Lichess connection is per device, so a device without it introduces
+  new moves in repertoire order rather than most common line first. The first
+  time, the game numbers for that order take a little while to arrive (in the
+  background); after that they are saved for 30 days.
 - The first full Gaps check with Lichess data can take a minute or two for a
   big repertoire, since Lichess requests are spaced out; later checks reuse the
   saved answers.
@@ -283,8 +294,8 @@ npm run build
 `npm run build` writes `index.html` (the installable app, with
 `manifest.webmanifest` and the offline cache `sw.js`) and
 `ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
-checks the PGN, scheduling, opening book, merge, sync, Lichess, gap ranking,
-games and statistics logic; the sync, Lichess and games tests run against fake
+checks the PGN, scheduling, order of new moves, opening book, merge, sync,
+Lichess, gap ranking, games and statistics logic; the sync, Lichess and games tests run against fake
 servers.
 
 To try the installable version locally, run `node scripts/serve.mjs` and open

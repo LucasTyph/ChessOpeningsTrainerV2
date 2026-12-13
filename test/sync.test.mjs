@@ -169,16 +169,35 @@ otherDevice(Date.now() + 3000, (d) => { d.trees.white.children = d.trees.white.c
 await sync.syncNow();
 assert.deepEqual(sans(state.trees.white), ['Nf3', 'e4']);
 
-// ---------- no syncing in the middle of a training session ----------
+// ---------- during a training session: push, but apply only after ----------
 
 otherDevice(Date.now() + 4000, (d) => { d.trees.white.children.push({ san: 'b3', children: [] }); });
 setBusy(true);
+state.srs['white|test|e4'] = { s: 'learn', streak: 0, ease: 2.5, ivl: 0, due: 1, lapses: 0 }; // a move learned in the session
+save();
 await sync.syncNow();
+assert.ok(server.row.data.srs['white|test|e4'], 'answers are pushed during a session');
+assert.ok(server.row.data.trees.white.children.some((c) => c.san === 'b3'), 'without losing the other device\'s change');
 assert.ok(!state.trees.white.children.some((c) => c.san === 'b3'), 'not applied during a session');
+const revInSession = server.row.rev;
+await sync.syncNow();
+assert.equal(server.row.rev, revInSession, 'nothing new to push: no write');
 setBusy(false); // ends the session: the deferred sync is scheduled
 await new Promise((r) => setTimeout(r, 900));
 await sync.syncNow();
 assert.ok(state.trees.white.children.some((c) => c.san === 'b3'), 'applied after the session');
+assert.ok(state.srs['white|test|e4'], 'and the session\'s answers are kept');
+
+// ---------- before a session: sync first, quietly ----------
+
+otherDevice(Date.now() + 5000, (d) => { d.srs['white|test|d4'] = { s: 'review', streak: 0, ease: 2.5, ivl: 4, due: 1, lapses: 0 }; });
+const announced = remoteChanges;
+await sync.freshen({ maxAge: 0 });
+assert.ok(state.srs['white|test|d4'], 'progress from another device is in before the session starts');
+assert.equal(remoteChanges, announced, 'not announced: the Train screen redraws by itself');
+server.calls.length = 0;
+await sync.freshen();
+assert.equal(server.calls.length, 0, 'just synced: no second sync');
 
 // ---------- server data equals the local data ----------
 

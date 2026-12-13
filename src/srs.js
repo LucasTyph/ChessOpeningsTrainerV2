@@ -1,7 +1,9 @@
 // Spaced repetition. One card = one of *your* moves in a given position.
 // Card state lives in state.srs[key]:
-//   { s: 'learn' | 'review', streak, ease, ivl (days), due (day number), lapses }
-// A card with no entry is "new".
+//   { s: 'learn' | 'review', streak, ease, ivl (days), due (day number), lapses, intro? }
+// A card with no entry is "new". `intro: 1` marks a move put into today's
+// training without being shown yet (from Your games): it is still "new", and
+// is shown with its arrow first.
 
 import { Chess } from 'chess.js';
 import { state, today, daily, getTreeVersion } from './store.js';
@@ -163,7 +165,7 @@ export function allowMoreNew(n) {
 /** Progress of one of your moves: 'new' | 'learn' | 'young' | 'mature'. */
 export function moveState(key) {
   const s = state.srs[key];
-  if (!s) return 'new';
+  if (!s || s.intro) return 'new';
   if (s.s === 'learn') return 'learn';
   return s.ivl >= 21 ? 'mature' : 'young';
 }
@@ -180,7 +182,7 @@ export function pickLine(avoid = '') {
   for (const line of lines) {
     const known = [];
     for (const step of line.steps) {
-      if (!state.srs[step.key]) break;
+      if (moveState(step.key) === 'new') break;
       known.push(step);
     }
     if (!known.length) continue;
@@ -205,10 +207,15 @@ export function cardKind(card) {
   return stage === 'young' || stage === 'mature' ? 'review' : stage;
 }
 
-/** First time a new move has been shown and played. */
-export function introduce(card) {
+/**
+ * First time a new move has been shown and played. With `{ shown: false }`
+ * the move is only put into today's training, to be shown first then.
+ */
+export function introduce(card, { shown = true } = {}) {
+  const had = state.srs[card.key];
   state.srs[card.key] = { s: 'learn', streak: 0, ease: 2.5, ivl: 0, due: today(), lapses: 0 };
-  daily().newCount++;
+  if (!shown) state.srs[card.key].intro = 1;
+  if (!had) daily().newCount++;
 }
 
 const fuzz = (n) => (n < 4 ? n : Math.max(2, Math.round(n * (0.92 + Math.random() * 0.16))));

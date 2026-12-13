@@ -1,6 +1,11 @@
 // Optional account sync through Supabase. The whole state is kept in one row
 // per user; each sync pulls it, merges it with the local copy (merge.js) and
 // pushes the result, retrying if another device pushed in between.
+//
+// During a training session your answers are still pushed, so closing the
+// app mid-session loses nothing; only taking in other devices' changes waits
+// until the session ends. Before a session starts the app syncs first
+// (freshen), so it is not built from out-of-date progress.
 
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY } from './sync-config.js';
@@ -20,6 +25,8 @@ let status = syncConfigured ? 'signedout' : 'off'; // off | signedout | idle | s
 let lastError = '';
 let lastSynced = Number(readText('last-sync')) || 0;
 let pending = false;
+let deferred = false; // pushed during a session; the merged data is applied after it
+let quiet = 0; // while above 0, synced changes are not announced (the caller redraws itself)
 let running = null;
 let timer = null;
 let onRemoteChange = () => {};
@@ -77,7 +84,7 @@ export async function initSync(changed, client = null, { onLink = null } = {}) {
   });
 
   onSave(() => syncSoon());
-  onIdle(() => { if (pending) syncSoon(500); });
+  onIdle(() => { if (pending || deferred) syncSoon(500); });
   window.addEventListener('online', () => syncSoon(0));
   window.addEventListener('offline', () => user && setStatus('offline'));
   document.addEventListener('visibilitychange', () => syncSoon(document.hidden ? 0 : 300));
@@ -94,7 +101,6 @@ function syncSoon(delay = DEBOUNCE_MS) {
 
 export function syncNow() {
   if (!sb || !user) return Promise.resolve();
-  if (isBusy()) { pending = true; return Promise.resolve(); } // after the training session
   if (running) { pending = true; return running; }
   pending = false;
   running = run().finally(() => {
@@ -129,7 +135,8 @@ async function run() {
         if (!done.length) continue; // someone pushed in between: pull again
       }
 
-      if (isBusy()) { pending = true; setStatus('idle'); return; } // apply after the session
+      if (isBusy()) { deferred = true; setStatus('idle'); return; } // pushed; apply after the session
+      deferred = false;
       // Local changes made while this sync was in flight are merged in too,
       // and pushed by the follow-up sync.
       const now = clone(state);
@@ -141,7 +148,7 @@ async function run() {
       lastSynced = Date.now();
       writeText('last-sync', String(lastSynced));
       setStatus('idle');
-      if (screenChanged) onRemoteChange();
+      if (screenChanged && !quiet) onRemoteChange();
       return;
     }
     throw new Error('Too many devices syncing at once; will try again');
@@ -149,6 +156,22 @@ async function run() {
     const msg = e?.message || String(e);
     if (navigator.onLine === false || /fetch|network/i.test(msg)) setStatus('offline');
     else setStatus('error', msg);
+  }
+}
+
+/**
+ * Sync now and wait for it (at most `timeoutMs`), unless the data was synced
+ * less than `maxAge` ms ago. Used before a training session starts. Changes
+ * that arrive are not announced: the caller redraws with them.
+ */
+export async function freshen({ timeoutMs = 5000, maxAge = 15000 } = {}) {
+  if (!sb || !user || navigator.onLine === false) return;
+  if (!running && !pending && !deferred && Date.now() - lastSynced < maxAge) return;
+  quiet++;
+  try {
+    await Promise.race([syncNow(), new Promise((r) => setTimeout(r, timeoutMs))]);
+  } finally {
+    quiet--;
   }
 }
 

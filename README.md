@@ -218,9 +218,13 @@ The app only contacts other services when you use a feature that needs them:
 
 Sync keeps the repertoire, progress and settings the same on every device you
 sign in on. Each device keeps its full copy and works offline; it syncs when
-the app opens, after a training session and shortly after edits. Changes from
-different devices are merged move by move, the most recent change winning,
-and deleting a move deletes it everywhere.
+the app opens or comes back to the screen, shortly after edits and answers,
+and just before a training session starts (waiting a few seconds at most), so
+the session is built from up-to-date progress. During a session your answers
+are still sent, but changes from other devices are only taken in when it
+ends; a session left in the background for 15 minutes is ended on return for
+that reason. Changes from different devices are merged move by move, the most
+recent change winning, and deleting a move deletes it everywhere.
 
 **Who can use it.** The website is connected to a private Supabase project
 that belongs to the owner of this repository. New sign-ups are closed, so for

@@ -8,7 +8,8 @@ import { lookup, nameForLine, splitName } from '../openings.js';
 import { countMoves } from '../tree.js';
 import { createBoard } from '../board.js';
 import { sfx } from '../sound.js';
-import { h, scoresheet, tally, canHover } from '../ui.js';
+import { h, scoresheet, tally, canHover, toast } from '../ui.js';
+import { freshen } from '../sync.js';
 import { plural, sideName } from '../format.js';
 import { sleep } from '../util.js';
 import { importPgn } from '../pgn.js';
@@ -17,6 +18,8 @@ import { SAMPLE_WHITE, SAMPLE_BLACK } from '../sample.js';
 /** Pause between auto-played moves, per Settings > Auto-play speed. */
 const AUTOPLAY_MS = { slow: 560, normal: 340, fast: 170 };
 const autoplayMs = () => AUTOPLAY_MS[state.settings.speed] || AUTOPLAY_MS.normal;
+/** A session left in the background this long is ended on return, so progress from other devices can come in. */
+const STALE_MS = 15 * 60000;
 const inDays = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 function openingEl(name) {
@@ -59,6 +62,18 @@ export function mountTrain(root, { go }) {
   // Game data for the order of new moves arrives in the background; keep the overview current.
   let homeFinished = null;
   const offOrder = onNewOrderChange(() => { if (!session && !cur) showHome(homeFinished); });
+
+  let alive = true;
+  let hiddenAt = 0;
+  const onVisibility = () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (session && hiddenAt && Date.now() - hiddenAt > STALE_MS) {
+      showHome();
+      toast('Session ended after a long break, to bring in progress from your other devices');
+    }
+    hiddenAt = 0;
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   showHome();
 
@@ -111,7 +126,7 @@ export function mountTrain(root, { go }) {
     ));
 
     if (todo) {
-      panel.append(h('button.btn.primary.big', { onclick: start, autofocus: true }, finished ? 'Keep going' : 'Start training'));
+      panel.append(h('button.btn.primary.big', { onclick: (e) => begin(e, start), autofocus: true }, finished ? 'Keep going' : 'Start training'));
     } else {
       panel.append(h('p.muted',
         t.nextDueIn === null ? 'Nothing is scheduled yet.' : `Next review ${inDays(t.nextDueIn)} (${plural(t.nextDueCount, 'move')}).`));
@@ -120,7 +135,7 @@ export function mountTrain(root, { go }) {
         panel.append(h('button.btn', { onclick: () => { allowMoreNew(n); save(); showHome(); } },
           `Learn ${n} more new ${n === 1 ? 'move' : 'moves'}`));
       }
-      if (pickLine()) panel.append(h('button.btn', { onclick: startLineOnly }, 'Play a full line'));
+      if (pickLine()) panel.append(h('button.btn', { onclick: (e) => begin(e, startLineOnly) }, 'Play a full line'));
     }
 
     panel.append(
@@ -150,6 +165,25 @@ export function mountTrain(root, { go }) {
   }
 
   // ---------- session ----------
+
+  /** Sync first (briefly), so the session is built from up-to-date progress; then run `fn`. */
+  let beginning = false;
+  async function begin(e, fn) {
+    if (beginning) return;
+    beginning = true;
+    const btn = e?.currentTarget;
+    const label = btn?.textContent;
+    const slow = setTimeout(() => { if (btn) { btn.disabled = true; btn.textContent = 'Syncing…'; } }, 250);
+    try {
+      await freshen();
+    } finally {
+      clearTimeout(slow);
+      beginning = false;
+    }
+    if (!alive || session) return;
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    fn();
+  }
 
   function start() {
     const queue = buildQueue();
@@ -466,6 +500,8 @@ export function mountTrain(root, { go }) {
     token++;
     setBusy(false);
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVisibility);
+    alive = false;
     offOrder();
     board.destroy();
   };

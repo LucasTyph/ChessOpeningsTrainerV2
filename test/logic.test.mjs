@@ -112,6 +112,19 @@ assert.equal(line.steps.length, 3);
 assert.equal(moveState(main.steps[0].key), 'mature');
 assert.equal(moveState(main.steps[3].key), 'new');
 
+// A move put into today's training from Your games, not yet shown: still new,
+// due today, shown first, and not part of a full line.
+const { cardKind } = await import('../src/srs.js');
+const unshown = getDeck().cards.find((c) => c.key === main.steps[3].key);
+const countBefore = state.daily.newCount;
+introduce(unshown, { shown: false });
+assert.equal(cardKind(unshown), 'new');
+assert.ok(getToday().learning.includes(unshown), 'in today\'s training');
+assert.equal(pickLine().steps.length, 3, 'a full line stops before it');
+introduce(unshown); // shown in the session
+assert.equal(cardKind(unshown), 'learn');
+assert.equal(state.daily.newCount, countBefore + 1, 'counted once');
+
 // --- coverage gaps ---
 const { findGaps } = await import('../src/gaps-book.js');
 const gaps = findGaps('white');

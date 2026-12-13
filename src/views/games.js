@@ -103,7 +103,7 @@ export function mountGames(root, { go }) {
         if (state.srs[key]) state.srs[key].due = today();
         else {
           const card = deck.cards.find((c) => c.key === key);
-          if (card) introduce(card);
+          if (card) introduce(card, { shown: false });
         }
         n++;
       }

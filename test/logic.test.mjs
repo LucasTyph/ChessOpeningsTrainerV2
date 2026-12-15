@@ -82,6 +82,11 @@ assert.equal(getToday().fresh.length, 8);
 state.srs[card.key].due = today();
 g = grade(card, true);
 assert.ok(g.ivl >= 2 && g.ivl <= 3, `ivl ${g.ivl}`);
+// a late review counts as if it was on time: learned, then not opened for 12 days
+state.srs[card.key] = { s: 'review', streak: 2, ease: 2.5, ivl: 1, due: today() - 11, lapses: 0 };
+g = grade(card, true);
+assert.equal(g.ivl, 3);
+assert.equal(state.srs[card.key].due, today() + 3, 'counted from the day it was answered');
 state.srs[card.key].due = today();
 g = grade(card, false);
 assert.equal(g.again, true);

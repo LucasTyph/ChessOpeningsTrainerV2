@@ -238,8 +238,9 @@ export function grade(card, ok) {
     return { again: false, ivl: 1 };
   }
   if (ok) {
-    const elapsed = Math.max(s.ivl, t - (s.due - s.ivl));
-    s.ivl = fuzz(Math.max(s.ivl + 1, Math.round(elapsed * s.ease)));
+    // Grows from the planned interval, however late the answer: remembering a
+    // move after a long break does not push it further out.
+    s.ivl = fuzz(Math.max(s.ivl + 1, Math.round(s.ivl * s.ease)));
     s.due = t + s.ivl;
     return { again: false, ivl: s.ivl };
   }

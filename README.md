@@ -55,7 +55,8 @@ plays the line out to your turn, and you answer by making the move.
   next day.
 - **Reviews** come back at growing intervals. A right answer pushes the move
   further out; a wrong one brings it back in the same session and restarts it
-  at one day.
+  at one day. A late review counts as if it was on time, so a long break does
+  not push moves further out.
 - **Daily limit**: 10 new moves a day by default. When you are done for the
   day, you can ask for a few more.
 - **Common lines first.** With a Lichess account connected, new moves come

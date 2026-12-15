@@ -560,7 +560,7 @@ button { -webkit-tap-highlight-color: transparent; }
   h2, .prompt h2 { font-size: 30px; }
   .stat { padding: 10px 0 9px 12px; }
   .stat-n { font-size: 28px; }
-  .status { min-height: 24px; font-size: 18px; }
+  .status { min-height: 24px; font-size: 18px; order: -1; } /* right under the board, above the move list */
   .sheet { max-height: 170px; }
   .tree { max-height: 42dvh; min-height: 140px; line-height: 2.25; }
   .mv { padding: 4px 6px; }

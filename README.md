@@ -57,6 +57,11 @@ plays the line out to your turn, and you answer by making the move.
   further out; a wrong one brings it back in the same session and restarts it
   at one day. A late review counts as if it was on time, so a long break does
   not push moves further out.
+- **Line by line.** Moves of the same line are asked in the order they are
+  played, and the board carries on from your last move instead of starting
+  over. At a side line it only goes back to where the two lines part. Moves
+  that need another go come back in order too, as a second pass through the
+  line. Unrelated lines come in random order.
 - **Daily limit**: 10 new moves a day by default. When you are done for the
   day, you can ask for a few more.
 - **Common lines first.** With a Lichess account connected, new moves come
@@ -295,7 +300,7 @@ npm run build
 `npm run build` writes `index.html` (the installable app, with
 `manifest.webmanifest` and the offline cache `sw.js`) and
 `ChessOpeningsTrainer.html` (the same app as a standalone file). `npm test`
-checks the PGN, scheduling, order of new moves, opening book, merge, sync,
+checks the PGN, scheduling, order of new moves and of a session, opening book, merge, sync,
 Lichess, gap ranking, games and statistics logic; the sync, Lichess and games tests run against fake
 servers.
 
@@ -315,6 +320,7 @@ from the Lichess list.
 | `src/views/stats.js` | Statistics screen |
 | `src/views/settings.js` | Settings screen |
 | `src/srs.js` | Card generation, scheduling, full-line picker |
+| `src/queue.js` | The order of the cards in a session, line by line |
 | `src/neworder.js` | The order of new moves, from game data |
 | `src/explore.js` | Known moves for a position |
 | `src/gaps-book.js`, `src/gaps-games.js` | Gaps from the opening book, and ranked from game data |

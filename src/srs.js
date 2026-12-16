@@ -8,6 +8,7 @@
 import { Chess } from 'chess.js';
 import { state, today, daily, getTreeVersion } from './store.js';
 import { fenKey } from './openings.js';
+import { arrange } from './queue.js';
 import { orderNew, ensureFrequencies, shareOf, hasFreqData, getFreqVersion } from './neworder.js';
 
 let cache = null;
@@ -147,16 +148,8 @@ export function getToday() {
   };
 }
 
-/** Build the session queue: learning first, then reviews (shuffled) with new moves spread through. */
-export function buildQueue() {
-  const { learning, reviews, fresh } = getToday();
-  const rest = shuffle(reviews.slice());
-  if (fresh.length) {
-    const step = (rest.length + fresh.length) / fresh.length;
-    fresh.forEach((c, i) => rest.splice(Math.min(rest.length, Math.round(i * step)), 0, c));
-  }
-  return [...shuffle(learning.slice()), ...rest];
-}
+/** Build the session queue, with the moves of a line in order (see queue.js). */
+export const buildQueue = () => arrange(getToday(), shuffle);
 
 export function allowMoreNew(n) {
   daily().extra += n;

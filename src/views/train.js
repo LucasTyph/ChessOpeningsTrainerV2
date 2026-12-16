@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import { state, save, touchTrees, setBusy, recordAnswer } from '../store.js';
 import { onNewOrderChange } from '../neworder.js';
 import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from '../srs.js';
+import { insertLater } from '../queue.js';
 import { lookup, nameForLine, splitName } from '../openings.js';
 import { countMoves } from '../tree.js';
 import { createBoard } from '../board.js';
@@ -202,22 +203,30 @@ export function mountTrain(root, { go }) {
     }
     const my = ++token;
     const card = session.queue.shift();
+    // Carry on from the board as it is: from here when the next card is
+    // further down the same line, or from where the two lines part.
+    const shown = cur && cur.done && cur.card.color === card.color ? [...cur.card.path, cur.card.san] : [];
+    let from = 0;
+    while (from < shown.length && shown[from] === card.path[from]) from++;
+    const back = from < shown.length; // moves have to be taken back first
     const chess = new Chess();
+    for (const san of card.path.slice(0, from)) chess.move(san);
+    const last = chess.history({ verbose: true }).at(-1);
     cur = {
       card, chess,
       mode: cardKind(card) === 'new' ? 'intro' : 'quiz',
-      failed: false, phase: 'leadin', lastMove: null, status: null, answer: null,
+      failed: false, phase: 'leadin', lastMove: last ? [last.from, last.to] : null, status: null, answer: null,
       names: [nameForLine(card.path), nameForLine([...card.path, card.san])],
     };
-    const n = card.path.length;
+    const n = card.path.length - from;
     const delay = Math.max(85, Math.min(autoplayMs(), 3600 / Math.max(1, n)));
     board.setSpeed(Math.min(180, Math.round(delay * 0.75)));
     board.arrows([]);
-    board.show(chess, { orientation: card.color, movable: false });
+    board.show(chess, { orientation: card.color, movable: false, lastMove: cur.lastMove });
     renderCard();
 
-    await sleep(n ? 280 : 160);
-    for (const san of card.path) {
+    if (back || !from) await sleep(n ? 280 : 160);
+    for (const san of card.path.slice(from)) {
       if (my !== token) return;
       const mv = chess.move(san);
       cur.lastMove = [mv.from, mv.to];
@@ -347,7 +356,7 @@ export function mountTrain(root, { go }) {
   }
 
   function requeue(card, gap) {
-    session.queue.splice(Math.min(session.queue.length, gap), 0, card);
+    insertLater(session.queue, card, gap);
   }
 
   /** The counts left in this session, as "4 new · 2 learning · 6 review". */

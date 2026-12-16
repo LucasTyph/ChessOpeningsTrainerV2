@@ -4,7 +4,7 @@ import { Chess } from 'chess.js';
 import { state, save, touchTrees, setBusy, recordAnswer } from '../store.js';
 import { onNewOrderChange } from '../neworder.js';
 import { getDeck, getToday, buildQueue, allowMoreNew, cardKind, introduce, grade, pickLine } from '../srs.js';
-import { insertLater } from '../queue.js';
+import { insertLater, leadsTo } from '../queue.js';
 import { lookup, nameForLine, splitName } from '../openings.js';
 import { countMoves } from '../tree.js';
 import { createBoard } from '../board.js';
@@ -203,12 +203,9 @@ export function mountTrain(root, { go }) {
     }
     const my = ++token;
     const card = session.queue.shift();
-    // Carry on from the board as it is: from here when the next card is
-    // further down the same line, or from where the two lines part.
-    const shown = cur && cur.done && cur.card.color === card.color ? [...cur.card.path, cur.card.san] : [];
-    let from = 0;
-    while (from < shown.length && shown[from] === card.path[from]) from++;
-    const back = from < shown.length; // moves have to be taken back first
+    // Further down the line just played: carry on from the board as it is.
+    // Any other card starts from the first move.
+    const from = cur?.done && leadsTo(cur.card, card) ? cur.card.path.length + 1 : 0;
     const chess = new Chess();
     for (const san of card.path.slice(0, from)) chess.move(san);
     const last = chess.history({ verbose: true }).at(-1);
@@ -225,7 +222,7 @@ export function mountTrain(root, { go }) {
     board.show(chess, { orientation: card.color, movable: false, lastMove: cur.lastMove });
     renderCard();
 
-    if (back || !from) await sleep(n ? 280 : 160);
+    if (!from) await sleep(n ? 280 : 160);
     for (const san of card.path.slice(from)) {
       if (my !== token) return;
       const mv = chess.move(san);
@@ -321,7 +318,7 @@ export function mountTrain(root, { go }) {
     if (cur.mode === 'intro') {
       introduce(card);
       recordAnswer('n');
-      requeue(card, 3);
+      insertLater(session.queue, card);
       cur.status = { kind: 'new', text: 'Got it — you will be asked again in a moment' };
     } else {
       const clean = !cur.failed;
@@ -334,7 +331,7 @@ export function mountTrain(root, { go }) {
       recordAnswer(review ? (clean ? 'rr' : 'rw') : (clean ? 'lr' : 'lw'));
       const res = grade(card, clean);
       if (res.again) {
-        requeue(card, 3 + (state.srs[card.key].streak || 0) * 2);
+        insertLater(session.queue, card);
         cur.status = clean
           ? { kind: 'ok', text: 'Correct — once more later to lock it in' }
           : { kind: 'bad', text: 'This one will come back shortly' };
@@ -353,10 +350,6 @@ export function mountTrain(root, { go }) {
       renderCard();
       setTimeout(() => { if (my === token) next(); }, cur.failed ? 900 : 720);
     }
-  }
-
-  function requeue(card, gap) {
-    insertLater(session.queue, card, gap);
   }
 
   /** The counts left in this session, as "4 new · 2 learning · 6 review". */

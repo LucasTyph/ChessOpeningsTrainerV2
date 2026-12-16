@@ -35,7 +35,7 @@ assert.deepEqual(names(q), names([...ruy, caro[0], caro[1]]));
 q = arrange({ learning: [caro[1]], reviews: [ruy[1], french[0]], fresh: [] }, (l) => l);
 assert.equal(q[0], caro[1]);
 
-// Repeats: a line of new moves is gone through twice in order, and other lines stay whole.
+// Repeats: every line is gone through in order, and other lines come before its repeats.
 function play(queue, times) {
   const left = new Map(queue.map((c) => [c, times]));
   const asked = [];
@@ -43,17 +43,21 @@ function play(queue, times) {
     const c = queue.shift();
     asked.push(c);
     left.set(c, left.get(c) - 1);
-    if (left.get(c)) insertLater(queue, c, 3 + 2 * (times - 1 - left.get(c)));
+    if (left.get(c)) insertLater(queue, c);
   }
   return asked;
 }
 let asked = play([...ruy, ...caro], 2);
-assert.deepEqual(names(asked), names([...ruy, ...ruy, ...caro, ...caro]));
+assert.deepEqual(names(asked), names([...ruy, ...caro, ...ruy, ...caro]));
 asked = play([...ruy, ...caro], 3);
-assert.equal(asked.length, 21, 'every card asked as often as needed');
-let jumps = 0;
-for (let i = 1; i < asked.length; i++) if (!leadsTo(asked[i - 1], asked[i])) jumps++;
-assert.ok(jumps <= 6, `${jumps} changes of line for 2 lines asked 3 times`);
+assert.deepEqual(names(asked), names([...ruy, ...caro, ...ruy, ...caro, ...ruy, ...caro]));
+// With many other moves waiting, a repeat comes after a few of them, not after all.
+const others = ['c4 c5', 'f4 d5', 'b3 e5', 'g3 d5', 'b4 e5', 'a3 e5', 'h3 d5', 'Nc3 d5'].map(card);
+const waiting = [ruy[1], ruy[2], ...others]; // ruy[0] was just asked
+insertLater(waiting, ruy[0]);
+assert.equal(waiting.indexOf(ruy[0]), 7, 'the rest of its line, then 5 other moves');
+// Nothing else to ask: the line again, in order.
+assert.deepEqual(names(play([...ruy], 2)), names([...ruy, ...ruy]));
 
 // Never in the middle of another line, even when it is longer than the gap.
 const queue = [...ruy];

@@ -67,15 +67,19 @@ export function arrange({ learning, reviews, fresh }, shuffle) {
   return [...first, ...rest].flatMap((x) => x.cards);
 }
 
+const REPEAT_GAP = 5; // how many moves of other lines come before a repeat, when there are that many
 const LOOK_AHEAD = 12; // how much later a repeat may come to join its own line
 
 /**
- * Put a card back in the queue to be asked again, at least `gap` cards from
- * now. It never goes into the middle of another line, and joins the repeats
- * of its own line, in order, when they are near.
+ * Put the card just asked back in the queue, to be asked again. First comes
+ * the rest of its line, then at least `gap` moves of other lines (or all
+ * there are). It never goes into the middle of another line, and joins the
+ * repeats of its own line, in order, when they are near.
  */
-export function insertLater(queue, card, gap) {
-  const start = Math.min(queue.length, gap);
+export function insertLater(queue, card, gap = REPEAT_GAP) {
+  let rest = 0;
+  while (rest < queue.length && leadsTo(queue[rest - 1] || card, queue[rest])) rest++;
+  const start = Math.min(queue.length, rest + gap);
   let at = -1;
   for (let i = start; i <= queue.length; i++) {
     const prev = queue[i - 1];

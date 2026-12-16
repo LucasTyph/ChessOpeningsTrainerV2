@@ -59,9 +59,9 @@ plays the line out to your turn, and you answer by making the move.
   not push moves further out.
 - **Line by line.** Moves of the same line are asked in the order they are
   played, and the board carries on from your last move instead of starting
-  over. At a side line it only goes back to where the two lines part. Moves
-  that need another go come back in order too, as a second pass through the
-  line. Unrelated lines come in random order.
+  over. Moves that need another go come back later, after some moves of other
+  lines if there are any, and again in order. Unrelated lines come in random
+  order.
 - **Daily limit**: 10 new moves a day by default. When you are done for the
   day, you can ask for a few more.
 - **Common lines first.** With a Lichess account connected, new moves come

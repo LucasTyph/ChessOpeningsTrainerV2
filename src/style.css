@@ -127,7 +127,13 @@ main { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 
 
 @media (max-width: 1000px) {
   :root { --board: min(calc(100vw - 72px), 620px); }
-  .layout { flex-direction: column; align-items: center; gap: 22px; }
+  /* Board and panel stacked: taller than the window, so the page scrolls. A
+     plain block, not flex: a flex scroller leaves its bottom padding out of
+     the scroll range, and the column must start at the top, or it spills
+     upwards under the header. */
+  main { display: block; overflow-y: auto; }
+  main > * { margin-left: auto; margin-right: auto; }
+  .layout { flex-direction: column; align-items: center; justify-content: flex-start; gap: 22px; }
   .panel { width: calc(var(--board) + 24px); height: auto; min-height: 0; }
 }
 
